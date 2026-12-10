@@ -58,7 +58,7 @@ final class MapClientRegressionTest {
             c.level.removeEntity(2_000_000,net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
             WorldBinderClient.selections().setSelection(new net.worldbinder.selection.CaptureBounds(-2,63,1,3,65,3).selection());
             var map=new WorldBinderMapScreen(null);ClientCompat.setScreen(c,map);press(map,"worldbinder.map.export");press(map,"worldbinder.area.select_map");
-            check(map.keyPressed(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_W,0,0)),"Packaged jar accepts actual runtime map keyboard input");
+            check(map.keyPressed(net.worldbinder.compat.ClientCompat.keyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_W,0,0)),"Packaged jar accepts actual runtime map keyboard input");
             double x=map.width*.38,y=map.height*.55;var button=new net.minecraft.client.input.MouseButtonInfo(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT,0);
             check(map.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(x,y,button),false),"Packaged jar accepts the actual runtime left mouse button");
             map.mouseDragged(new net.minecraft.client.input.MouseButtonEvent(x+24,y+12,button),24,12);map.mouseReleased(new net.minecraft.client.input.MouseButtonEvent(x+24,y+12,button));
@@ -68,6 +68,6 @@ final class MapClientRegressionTest {
         });
         WorldBinder.LOGGER.info("WORLDBINDER_MAP_COMMAND_PASS: client-only command, both map providers without capture/explore, remote heading wrap, retained surfaces");
     }
-    private static void press(net.minecraft.client.gui.screens.Screen screen,String key){for(var child:screen.children())if(child instanceof net.minecraft.client.gui.components.Button button&&button.active&&button.getMessage().getString().equals(net.worldbinder.util.Lang.string(key))){button.onPress(new net.minecraft.client.input.KeyEvent(257,0,0));return;}throw new AssertionError("Missing active map action "+key);}
+    private static void press(net.minecraft.client.gui.screens.Screen screen,String key){for(var child:screen.children())if(child instanceof net.minecraft.client.gui.components.Button button&&button.active&&button.getMessage().getString().equals(net.worldbinder.util.Lang.string(key))){button.onPress(net.worldbinder.compat.ClientCompat.keyEvent(257,0,0));return;}throw new AssertionError("Missing active map action "+key);}
     private static void check(boolean value,String message){if(!value)throw new AssertionError(message);}
 }

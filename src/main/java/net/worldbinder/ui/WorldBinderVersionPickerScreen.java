@@ -36,7 +36,7 @@ import java.util.function.Consumer;
  * emblem, and the detail card explains what the chosen target changes in the export (DataVersion, folder
  * layout, item format, downgrade notes). Clicking a version uses it immediately.
  */
-public final class WorldBinderVersionPickerScreen extends Screen {
+public final class WorldBinderVersionPickerScreen extends net.worldbinder.ui.component.WbScreen {
     private static final int HEADER_H = 26;
     private static final int CHIP_W = 64;
     private static final int CHIP_H = 20;
@@ -214,8 +214,7 @@ public final class WorldBinderVersionPickerScreen extends Screen {
 
     // ------------------------------------------------------------------ rendering
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    @Override protected void extractFrame(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         int realWidth = width;
         int realHeight = height;
         boolean transition = WbTransition.begin(context, this, realWidth, realHeight);
@@ -281,7 +280,7 @@ public final class WorldBinderVersionPickerScreen extends Screen {
             WbIcon.INFO.draw(context, left + 18, top + panelH - 26, 1, WbTheme.TEXT_DIM);
             WbText.drawClipped(context, font, Lang.string("worldbinder.version_picker.footer_hint"), left + 30, top + panelH - 26,
                     panelW - 300, WbTheme.TEXT_DIM);
-            super.extractRenderState(context, vmx, vmy, delta);
+            super.extractFrame(context, vmx, vmy, delta);
         } finally {
             width = realWidth;
             height = realHeight;

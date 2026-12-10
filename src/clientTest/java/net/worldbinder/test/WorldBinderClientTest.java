@@ -38,7 +38,7 @@ public final class WorldBinderClientTest implements FabricClientGameTest {
         String compatibilityJar = System.getProperty("worldbinder.compatibilityJar");
         if (compatibilityJar != null) {
             String codeSource = WorldBinder.class.getProtectionDomain().getCodeSource().getLocation().toString();
-            check(codeSource.contains(compatibilityJar), "Compatibility test must load the packaged 26.3 JAR: " + codeSource);
+            check(codeSource.contains(compatibilityJar), "Compatibility test must load the packaged JAR: " + codeSource);
             try {
                 var artifact=java.nio.file.Path.of(WorldBinder.class.getProtectionDomain().getCodeSource().getLocation().toURI());
                 String sha=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(java.nio.file.Files.readAllBytes(artifact)));
@@ -125,7 +125,7 @@ public final class WorldBinderClientTest implements FabricClientGameTest {
         context.waitTicks(20);
         context.runOnClient(client -> {
             var screen = net.worldbinder.compat.ClientCompat.screen(client);
-            check(screen.children().stream().anyMatch(child -> child instanceof Button button && button.visible
+            check(screen.children().stream().anyMatch(child -> child instanceof Button button && net.worldbinder.compat.UiCompat.visible(button)
                     && button.getMessage().getString().equals("Custom Settings")),
                     "Capture preset actions remain reachable after scrolling");
         });
@@ -141,24 +141,24 @@ public final class WorldBinderClientTest implements FabricClientGameTest {
                 WorldBinderClient.placement(), WorldBinderClient.scenes(), new TitleScreen()));
         context.clickScreenButton("Capture");
         context.runOnClient(client -> check(net.worldbinder.compat.ClientCompat.screen(client).children().stream()
-                        .anyMatch(child -> child instanceof Button button && button.visible
-                                && button.getMessage().getString().equals("Minecraft 26.3")),
+                        .anyMatch(child -> child instanceof Button button && net.worldbinder.compat.UiCompat.visible(button)
+                                && button.getMessage().getString().equals("Minecraft " + net.worldbinder.version.TargetMinecraftVersion.CURRENT)),
                 "Capture version picker is visible without scrolling on compact screens"));
-        context.clickScreenButton("Minecraft 26.3");
+        context.clickScreenButton("Minecraft " + net.worldbinder.version.TargetMinecraftVersion.CURRENT);
         context.waitFor(client -> net.worldbinder.compat.ClientCompat.screen(client) instanceof WorldBinderVersionPickerScreen);
         context.setScreen(() -> WorldBinderConfigScreen.general(new TitleScreen()));
         context.waitTicks(3);
         context.takeScreenshot("settings-general-1_5");
         context.runOnClient(client -> {
             var settings = net.worldbinder.compat.ClientCompat.screen(client);
-            settings.keyPressed(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_TAB,
+            settings.keyPressed(net.worldbinder.compat.ClientCompat.keyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_TAB,
                     0, com.mojang.blaze3d.platform.InputConstants.MOD_CONTROL));
             check(net.worldbinder.compat.ClientCompat.screen(client).children().stream()
                     .anyMatch(child -> child instanceof Button button && button.getMessage().getString().equals("Performance")),
                     "Ctrl+Tab navigates settings sections");
         });
         context.setScreen(() -> WorldBinderConfigScreen.general(new TitleScreen()));
-        context.clickScreenButton("Minecraft 26.3");
+        context.clickScreenButton("Minecraft " + net.worldbinder.version.TargetMinecraftVersion.CURRENT);
         context.waitFor(client -> net.worldbinder.compat.ClientCompat.screen(client) instanceof WorldBinderVersionPickerScreen);
         context.runOnClient(client -> {
             EditBox search = (EditBox) net.worldbinder.compat.ClientCompat.screen(client).children().stream()
@@ -198,7 +198,7 @@ public final class WorldBinderClientTest implements FabricClientGameTest {
                 Button toggle = (Button) net.worldbinder.compat.ClientCompat.screen(client).children().stream()
                         .filter(child -> child instanceof Button button && button.getMessage().getString().startsWith(name + ": "))
                         .findFirst().orElseThrow();
-                toggle.onPress(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_RETURN,
+                toggle.onPress(net.worldbinder.compat.ClientCompat.keyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_RETURN,
                         0, 0));
             }
             var sliders = net.worldbinder.compat.ClientCompat.screen(client).children().stream().filter(AbstractSliderButton.class::isInstance).toList();
@@ -242,11 +242,11 @@ public final class WorldBinderClientTest implements FabricClientGameTest {
             var screen = net.worldbinder.compat.ClientCompat.screen(client);
             String preset = net.minecraft.network.chat.Component.translatable("worldbinder.config.rules.peaceful").getString();
             for (int i = 0; i < 30 && screen.children().stream().noneMatch(child -> child instanceof Button button
-                    && button.visible && button.getMessage().getString().equals(preset)); i++) {
+                    && net.worldbinder.compat.UiCompat.visible(button) && button.getMessage().getString().equals(preset)); i++) {
                 screen.mouseScrolled(400, 150, 0, -1);
             }
             check(screen.children().stream().anyMatch(child -> child instanceof Button button
-                    && button.visible && button.getMessage().getString().equals(preset)),
+                    && net.worldbinder.compat.UiCompat.visible(button) && button.getMessage().getString().equals(preset)),
                     "Gamerule presets remain reachable on compact screens");
         });
         context.waitTicks(2);
@@ -604,7 +604,7 @@ public final class WorldBinderClientTest implements FabricClientGameTest {
             var onButton = handler.getClass().getDeclaredMethod("onButton", long.class,
                     net.minecraft.client.input.MouseButtonInfo.class, int.class);
             onButton.setAccessible(true);
-            int leftButton = net.minecraft.SharedConstants.getCurrentVersion().name().equals("26.3") ? 1 : 0;
+            int leftButton = net.worldbinder.compat.ClientCompat.mouseLeft();
             var left = new net.minecraft.client.input.MouseButtonInfo(leftButton, 0);
             onButton.invoke(handler, window.handle(), left, 1);
             onButton.invoke(handler, window.handle(), left, 0);
@@ -622,7 +622,7 @@ public final class WorldBinderClientTest implements FabricClientGameTest {
                 Button choice = (Button) net.worldbinder.compat.ClientCompat.screen(client).children().stream()
                         .filter(child -> child instanceof Button button && button.getMessage().getString().equals(label))
                         .findFirst().orElseThrow();
-                choice.onPress(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_RETURN,
+                choice.onPress(net.worldbinder.compat.ClientCompat.keyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_RETURN,
                         0, 0));
             });
             context.clickScreenButton("worldbinder.config.save");
@@ -989,7 +989,7 @@ public final class WorldBinderClientTest implements FabricClientGameTest {
         Button button = (Button) net.worldbinder.compat.ClientCompat.screen(client).children().stream()
                 .filter(child -> child instanceof Button candidate && candidate.getMessage().getString().equals(label))
                 .findFirst().orElseThrow(() -> new AssertionError("Missing button: " + label));
-        button.onPress(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_RETURN, 0, 0));
+        button.onPress(net.worldbinder.compat.ClientCompat.keyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_RETURN, 0, 0));
     }
 
     private static void check(boolean condition, String message) {

@@ -162,7 +162,7 @@ public final class ExportValidator {
                 report.chunks, report.warnings.size(), report.errors.size());
     }
     private static String toText(ExportValidationReport report) {
-        StringBuilder text = new StringBuilder("WorldBinder 1.7.0\n");
+        StringBuilder text = new StringBuilder("WorldBinder " + net.worldbinder.ui.component.WbBrand.VERSION + "\n");
         for(String language:new String[]{"de_de","en_us"}){
             text.append('\n').append(Lang.in(language,"worldbinder.generated.report_header",Lang.in(language,report.filesValid?"worldbinder.validation.valid":"worldbinder.validation.invalid"),Lang.in(language,report.completeness.equals("COMPLETE_FOR_RECORDED_SCOPE")?"worldbinder.report.complete":"worldbinder.report.incomplete"),report.expectedChunks,report.chunks,report.missingChunks,report.unknownSelectionBlocks));
             text.append('\n').append(Lang.in(language,"worldbinder.filters.summary",report.excludedBlocks,report.excludedBlockEntities,report.excludedEntities)).append('\n');

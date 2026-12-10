@@ -31,7 +31,7 @@ import java.util.Locale;
  * Visual HUD layout editor: drag, resize and style every WorldBinder widget with snapping guides, anchor
  * presets, keyboard nudging, undo/redo, a clean preview mode and widget specific options.
  */
-public final class WorldBinderWidgetEditorScreen extends Screen {
+public final class WorldBinderWidgetEditorScreen extends net.worldbinder.ui.component.WbScreen {
     private static final int[] PALETTE = {
             0xFF62C3EA, 0xFFA98BFF, 0xFF5FD39B, 0xFFFFB45E, 0xFFFF7FA8, 0xFFFF6464, 0xFFD5DEE8, 0xFF49D7BB
     };
@@ -669,8 +669,7 @@ public final class WorldBinderWidgetEditorScreen extends Screen {
 
     // ------------------------------------------------------------------ rendering
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    @Override protected void extractFrame(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         context.fill(0, 0, width, height, previewMode ? 0x30000000 : 0x8C0A0E14);
         if (!previewMode && showGrid) {
             drawCanvasGrid(context);
@@ -691,7 +690,7 @@ public final class WorldBinderWidgetEditorScreen extends Screen {
         }
         drawGuides(context);
         drawPanel(context);
-        super.extractRenderState(context, mouseX, mouseY, delta);
+        super.extractFrame(context, mouseX, mouseY, delta);
         WbTooltips.showHovered(this, context, font, mouseX, mouseY, mouseX, mouseY);
     }
 
@@ -933,7 +932,7 @@ public final class WorldBinderWidgetEditorScreen extends Screen {
         net.worldbinder.compat.ClientCompat.setScreen(minecraft, parent);
     }
 
-    private final class ColorActionButton extends Button {
+    private final class ColorActionButton extends net.worldbinder.ui.component.WbButtonBase {
         private final boolean background;
 
         private ColorActionButton(int x, int y, int width, int height, Component label, boolean background, OnPress onPress) {
@@ -947,13 +946,13 @@ public final class WorldBinderWidgetEditorScreen extends Screen {
         }
 
         @Override
-        protected void extractContents(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+        protected void extractButton(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
             int x = getX();
             int y = getY();
             int width = getWidth();
             int height = getHeight();
             int color = background ? WorldBinderWidgetLayout.backgroundColor(working, selected) : WorldBinderWidgetLayout.accentColor(working, selected);
-            boolean hover = isHoveredOrFocused();
+            boolean hover = highlighted();
             WbChrome.rounded(context, x, y + 1, width, height, 0x55000000);
             WbChrome.rounded(context, x, y, width, height, hover ? WbMotion.mix(WbTheme.panelBorder(), accent(), 0.5F) : WbTheme.panelBorder());
             WbChrome.roundedGradient(context, x + 1, y + 1, width - 2, height - 2, hover ? WbTheme.BUTTON_HOVER : WbTheme.BUTTON_TOP, WbTheme.BUTTON);
@@ -965,7 +964,7 @@ public final class WorldBinderWidgetEditorScreen extends Screen {
         }
     }
 
-    private final class ColorSwatchButton extends Button {
+    private final class ColorSwatchButton extends net.worldbinder.ui.component.WbButtonBase {
         private final int color;
 
         private ColorSwatchButton(int x, int y, int width, int height, int color, OnPress onPress) {
@@ -979,13 +978,13 @@ public final class WorldBinderWidgetEditorScreen extends Screen {
         }
 
         @Override
-        protected void extractContents(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+        protected void extractButton(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
             int x = getX();
             int y = getY();
             int width = getWidth();
             int height = getHeight();
             boolean current = (WorldBinderWidgetLayout.accentColor(working, selected) & 0xFFFFFF) == (color & 0xFFFFFF);
-            WbChrome.rounded(context, x, y, width, height, isHoveredOrFocused() || current ? 0xFFFFFFFF : 0xFF2A3542);
+            WbChrome.rounded(context, x, y, width, height, highlighted() || current ? 0xFFFFFFFF : 0xFF2A3542);
             WbChrome.rounded(context, x + 1, y + 1, width - 2, height - 2, color);
             context.fill(x + 3, y + 2, x + width - 3, y + 3, 0x55FFFFFF);
             if (current) {

@@ -52,7 +52,9 @@
       "worldbinder.status.message": "%s",
       "worldbinder.generated.map.chunks": "Chunks: %s",
       "worldbinder.gamerules.int_value": "%s: %s",
-      "worldbinder.generated.dimensions.chunks": "Chunks: %s"
+      "worldbinder.generated.dimensions.chunks": "Chunks: %s",
+      "worldbinder.area.schematic": ".schem (Sponge v3)",
+      "worldbinder.area.litematic": ".litematic (Litematica)"
     }
   },
   {

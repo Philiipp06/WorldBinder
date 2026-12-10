@@ -6,7 +6,8 @@ import java.util.List;
 import java.util.Locale;
 
 public final class TargetMinecraftVersion {
-    public static final String CURRENT = "26.3";
+    /** Newest Minecraft release this WorldBinder build knows. */
+    public static final String NEWEST = "26.4";
 
     public enum GenerationProfile {
         OCEAN_1_13("worldbinder.generation_profile.ocean_1_13"),
@@ -111,8 +112,25 @@ public final class TargetMinecraftVersion {
             entry("26.1.1", 4788, GenerationProfile.CURRENT_26),
             entry("26.1.2", 4790, GenerationProfile.CURRENT_26),
             entry("26.2", 4903, GenerationProfile.CURRENT_26),
-            entry(CURRENT, 5023, GenerationProfile.CURRENT_26)
+            entry("26.3", 5023, GenerationProfile.CURRENT_26),
+            entry(NEWEST, 5136, GenerationProfile.CURRENT_26)
     );
+
+    /**
+     * The running Minecraft release, the native (non-downgrading) export target. One jar runs on 26.1–26.4, so this
+     * follows the game instead of the build version; unknown or newer releases use {@link #NEWEST}.
+     */
+    public static final String CURRENT = runtimeRelease();
+
+    private static String runtimeRelease() {
+        try {
+            String running = SharedConstants.getCurrentVersion().name();
+            for (Entry entry : FINAL_RELEASES) if (entry.name.equals(running)) return running;
+        } catch (RuntimeException | LinkageError unavailable) {
+            // Outside a bootstrapped game (for example data-only regression checks).
+        }
+        return NEWEST;
+    }
 
     private TargetMinecraftVersion() {
     }

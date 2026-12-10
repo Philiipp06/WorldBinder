@@ -1103,14 +1103,13 @@ private void toolsWidgets(int x, int top, int width) {
         boolean contentWidget = widget.getX() >= contentLeft - 2 && widget.getX() <= contentRight + 2;
         if (contentWidget) {
             boolean visible = widget.getY() >= contentViewportTop() && widget.getY() + widget.getHeight() <= contentViewportBottom();
-            widget.visible = visible;
+            net.worldbinder.compat.UiCompat.setVisible(widget, visible);
             widget.active = widget.active && visible;
         }
         return widget;
     }
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    @Override protected void extractFrame(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         stepSmoothScroll();
         int realWidth = width;
         int realHeight = height;
@@ -1144,7 +1143,7 @@ private void toolsWidgets(int x, int top, int width) {
                     contentViewportTop(), contentViewportBottom() - contentViewportTop(),
                     contentScroll, maxScroll, contentViewportBottom() - contentViewportTop());
         }
-        super.extractRenderState(context, virtualMouseX, virtualMouseY, delta);
+        super.extractFrame(context, virtualMouseX, virtualMouseY, delta);
         net.worldbinder.ui.component.WbTransition.contentFade(context, contentX(left) - 8, contentViewportTop() - 40,
                 contentWidth(panelWidth) + 16, contentViewportBottom() - contentViewportTop() + 40, sectionChangedMillis);
         } finally {

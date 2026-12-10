@@ -6,7 +6,6 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.protocol.game.*;
-import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
@@ -51,6 +50,9 @@ final class AuxiliaryCapture {
         }
     }
 
+    /** Minecraft 26.4 (DataVersion 5116+) replaced 4×4×4 biome cells with per-block biomes in chunk sections. */
+    private static final boolean PER_BLOCK_BIOMES = net.minecraft.SharedConstants.getCurrentVersion().dataVersion().version() >= 5116;
+
     void sections(Minecraft client, LevelChunk chunk, ChunkSnapshot snapshot) {
         if (client.level == null || chunk == null) return;
         var engine = client.level.getLightEngine();
@@ -60,12 +62,15 @@ final class AuxiliaryCapture {
             ChunkSectionData section = snapshot.sections.computeIfAbsent(y, k -> new ChunkSectionData());
             int index = chunk.getSectionIndex(y << 4);
             if (index >= 0 && index < chunk.getSections().length) {
-                String[] biomes = new String[64];
-                for (int by = 0; by < 4; by++) for (int bz = 0; bz < 4; bz++) for (int bx = 0; bx < 4; bx++) {
-                    var holder = chunk.getSections()[index].getNoiseBiome(bx, by, bz);
-                    biomes[(by << 4) | (bz << 2) | bx] = holder.unwrapKey().map(k -> k.identifier().toString()).orElse(null);
+                var container = chunk.getSections()[index].getBiomes();
+                // 26.4 stores one biome per block; earlier versions one per 4×4×4 cell. Both are read at their native resolution.
+                int side = PER_BLOCK_BIOMES ? 16 : 4;
+                String[] biomes = new String[side * side * side];
+                for (int by = 0; by < side; by++) for (int bz = 0; bz < side; bz++) for (int bx = 0; bx < side; bx++)
+                    biomes[(by * side + bz) * side + bx] = container.get(bx, by, bz).unwrapKey().map(k -> k.identifier().toString()).orElse(null);
+                if (Arrays.stream(biomes).allMatch(Objects::nonNull)) {
+                    if (PER_BLOCK_BIOMES) section.setFineBiomes(biomes); else section.biomes = biomes;
                 }
-                if (Arrays.stream(biomes).allMatch(Objects::nonNull)) section.biomes = biomes;
             }
             var pos = SectionPos.of(snapshot.chunkX, y, snapshot.chunkZ);
             var block = engine.getLayerListener(LightLayer.BLOCK).getDataLayerData(pos);
@@ -132,7 +137,7 @@ final class AuxiliaryCapture {
         if(scene.replayIdentity!=null||net.worldbinder.replay.ReplayPlayback.state().present())return; // Replay camera is not the recorded player's inventory or health.
         if (client.player == null || client.level == null) return;
         try {
-            TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, client.level.registryAccess());
+            TagValueOutput output = net.worldbinder.compat.NbtCompat.output(client.level.registryAccess());
             client.player.saveWithoutId(output);
             var nbt = output.buildResult();
             if (client.gameMode != null) nbt.putInt("playerGameType", client.gameMode.getPlayerMode().getId());

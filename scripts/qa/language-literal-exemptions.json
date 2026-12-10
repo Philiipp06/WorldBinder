@@ -118,7 +118,6 @@
     "reason": "Minecraft/Sponge NBT schema field names, not human-readable labels.",
     "values": [
       "Pos",
-      "Items",
       "Data",
       "Version",
       "Width",
@@ -133,8 +132,7 @@
       "Blocks",
       "Entities",
       "Biomes",
-      "Schematic",
-      "Passengers"
+      "Schematic"
     ]
   },
   {
@@ -248,8 +246,7 @@
       "Biomes",
       "Name",
       "Pos",
-      "Rotation",
-      "Status"
+      "Rotation"
     ]
   },
   {
@@ -299,6 +296,63 @@
     "reason": "Startup consistency check between the language-audited rule list and the catalog.",
     "values": [
       "Game-rule list differs from the catalog"
+    ]
+  },
+  {
+    "file": "src/main/java/net/worldbinder/export/LitematicSchematicExporter.java",
+    "reason": "Litematica schematic NBT field names, not human-readable labels.",
+    "values": [
+      "Position",
+      "Size",
+      "Entities",
+      "Name",
+      "Author",
+      "Description",
+      "Version",
+      "Metadata",
+      "Regions",
+      "Properties"
+    ]
+  },
+  {
+    "file": "src/main/java/net/worldbinder/export/SchematicContent.java",
+    "reason": "Minecraft/Sponge NBT schema field names, not human-readable labels.",
+    "values": [
+      "Items",
+      "Pos",
+      "Passengers"
+    ]
+  },
+  {
+    "file": "src/main/java/net/worldbinder/compat/ClientCompat.java",
+    "reason": "Compatibility errors when the running Minecraft or Fabric API lacks an expected method; they stop the game before any player-facing state and are logged for developers.",
+    "values": [
+      "Could not create key event"
+    ]
+  },
+  {
+    "file": "src/main/java/net/worldbinder/compat/DynamicImageTexture.java",
+    "reason": "Compatibility errors when the running Minecraft or Fabric API lacks an expected method; they stop the game before any player-facing state and are logged for developers.",
+    "values": [
+      "Could not create live map texture ",
+      "Could not upload live map texture ",
+      "Could not release live map texture ",
+      "No supported dynamic texture API"
+    ]
+  },
+  {
+    "file": "src/main/java/net/worldbinder/compat/UiCompat.java",
+    "reason": "Compatibility errors when the running Minecraft or Fabric API lacks an expected method; they stop the game before any player-facing state and are logged for developers.",
+    "values": [
+      "Missing render method ",
+      "Missing AbstractWidget.visible"
+    ]
+  },
+  {
+    "file": "src/fabric/java/net/worldbinder/platform/FabricEntrypoint.java",
+    "reason": "Compatibility errors when the running Minecraft or Fabric API lacks an expected method; they stop the game before any player-facing state and are logged for developers.",
+    "values": [
+      "Could not register key mapping "
     ]
   }
 ]

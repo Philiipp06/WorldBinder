@@ -81,9 +81,15 @@ final class WorldReadback {
     private static void chunk(WorldScene scene, CompoundTag root, long key, List<BlockRecord> expected, int version, boolean relight, Map<String,Tag> expectedPalette, Set<Tag> decodedPalette) {
         require(root.getInt("DataVersion").orElse(-1) == version, Finding.of("worldbinder.finding.chunk_dataversion_does_not_match_target"));
         CompoundTag chunk = version < 2860 ? root.getCompound("Level").orElseThrow() : root;
-        require(chunk.getString("Status").orElse("").equals(WorldExportEngine.chunkStatus(version)),Finding.of("worldbinder.finding.chunk_status_mismatch",chunk.getString("Status").orElse("?"),WorldExportEngine.chunkStatus(version)));
+        String statusKey=WorldExportEngine.chunkStatusKey(version);
+        require(chunk.getString(statusKey).orElse("").equals(WorldExportEngine.chunkStatus(version)),Finding.of("worldbinder.finding.chunk_status_mismatch",chunk.getString(statusKey).orElse("?"),WorldExportEngine.chunkStatus(version)));
         if (relight) require(!chunk.getBoolean("isLightOn").orElse(false), Finding.of("worldbinder.finding.converted_chunk_incorrectly_claims_valid_original_light"));
-        if(relight&&version<1952)require(!chunk.getBoolean("LightPopulated").orElse(true),Finding.of("worldbinder.finding.legacy_converted_chunk_incorrectly_claims_populated_light"));
+        // 1.13 does not relight loaded full chunks, so converted chunks must carry WorldBinder's computed light.
+        if(relight&&version<1952){
+            require(chunk.getBoolean("LightPopulated").orElse(false),Finding.of("worldbinder.finding.legacy_converted_chunk_without_computed_light"));
+            for(Tag raw:chunk.getList("Sections").orElseThrow())if(raw instanceof CompoundTag section)
+                require(section.getByteArray("SkyLight").map(a->a.length==2048).orElse(false)&&section.getByteArray("BlockLight").map(a->a.length==2048).orElse(false),Finding.of("worldbinder.finding.legacy_converted_chunk_without_computed_light"));
+        }
         require(chunk.getInt("xPos").orElse(Integer.MIN_VALUE) == (int) key && chunk.getInt("zPos").orElse(Integer.MIN_VALUE) == (int)(key >> 32), Finding.of("worldbinder.finding.incorrect_chunk_coordinates"));
         ListTag sections = chunk.getList(version < 2860 ? "Sections" : "sections").orElseThrow();
         Map<Integer, ListTag> palettes = new HashMap<>(); Map<Integer, int[]> indices = new HashMap<>();
@@ -109,21 +115,30 @@ final class WorldReadback {
             for (String layer : List.of("BlockLight", "SkyLight")) if (section.contains(layer))
                 require(section.getByteArray(layer).orElseThrow().length == 2048, Finding.of("worldbinder.finding.invalid_value_length_at_section_value", layer, y));
             if (relight) {
-                if(version<1952)require(Arrays.equals(new byte[2048],section.getByteArray("BlockLight").orElse(null))
-                        &&Arrays.equals(new byte[2048],section.getByteArray("SkyLight").orElse(null)),Finding.of("worldbinder.finding.invalid_legacy_placeholder_light_at_section_value", y));
-                else require(!section.contains("BlockLight") && !section.contains("SkyLight"), Finding.of("worldbinder.finding.stale_original_light_retained_after_conversion_at_section_value", y));
+                // Before 1.14 the computed light is required (checked per chunk); later versions relight themselves.
+                if(version>=1952)require(!section.contains("BlockLight") && !section.contains("SkyLight"), Finding.of("worldbinder.finding.stale_original_light_retained_after_conversion_at_section_value", y));
             }
             else {
                 if (original != null && original.hasBlockLight()) require(Arrays.equals(original.blockLight, section.getByteArray("BlockLight").orElse(null)), Finding.of("worldbinder.finding.block_light_changed_at_section_value", y));
                 if (original != null && original.hasSkyLight()) require(Arrays.equals(original.skyLight, section.getByteArray("SkyLight").orElse(null)), Finding.of("worldbinder.finding.sky_light_changed_at_section_value", y));
             }
             if (version >= 2860) {
-                CompoundTag biomes = section.getCompound("biomes").orElseThrow();
-                ListTag biomePalette = biomes.getList("palette").orElseThrow();
+                boolean perBlock = version >= WorldExportEngine.PER_BLOCK_BIOME_VERSION;
+                // 26.4+ keeps the 4×4×4 cells in noise_biomes and one biome per block in biomes.
+                CompoundTag cells = section.getCompound(perBlock ? "noise_biomes" : "biomes").orElseThrow();
+                ListTag biomePalette = cells.getList("palette").orElseThrow();
                 require(!biomePalette.isEmpty(), Finding.of("worldbinder.finding.empty_biome_palette"));
-                int[] biomeIndices = packed(biomes, "data", biomePalette.size(), 64, 1, false);
+                int[] biomeIndices = packed(cells, "data", biomePalette.size(), 64, 1, false);
                 if (original != null && original.hasBiomes()) for (int i = 0; i < 64; i++)
                     require(biomePalette.get(biomeIndices[i]).asString().orElse("").equals(ExportCompatibility.biome(original.biomes[i],version)), Finding.of("worldbinder.finding.biome_mismatch_at_section_value_sample_value", y, i));
+                if (perBlock) {
+                    CompoundTag fine = section.getCompound("biomes").orElseThrow();
+                    ListTag finePalette = fine.getList("palette").orElseThrow();
+                    require(!finePalette.isEmpty(), Finding.of("worldbinder.finding.empty_biome_palette"));
+                    int[] fineIndices = packed(fine, "data", finePalette.size(), 4096, 1, false);
+                    if (original != null && (original.hasFineBiomes() || original.hasBiomes())) for (int i = 0; i < 4096; i++)
+                        require(finePalette.get(fineIndices[i]).asString().orElse("").equals(ExportCompatibility.biome(original.biomeAt(i & 15, i >> 8, (i >> 4) & 15),version)), Finding.of("worldbinder.finding.biome_mismatch_at_section_value_sample_value", y, i));
+                }
             }
         }
         for (BlockRecord block : expected) {

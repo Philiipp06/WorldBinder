@@ -61,7 +61,7 @@ import java.util.function.LongFunction;
  * Explore mode adds loaded chunks without capturing, entities can be shown as markers, and the map can be
  * exported as a PNG or as region tiles.
  */
-public final class WorldBinderMapScreen extends Screen {
+public final class WorldBinderMapScreen extends net.worldbinder.ui.component.WbScreen {
     private static final double MIN_ZOOM = 0.5D;
     private static final double MAX_ZOOM = 16.0D;
     private static final int MARGIN = 12;
@@ -1440,8 +1440,7 @@ public final class WorldBinderMapScreen extends Screen {
 
     // ------------------------------------------------------------------ rendering
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    @Override protected void extractFrame(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         int realWidth = width;
         int realHeight = height;
         boolean transition = WbTransition.begin(context, this, realWidth, realHeight);
@@ -1475,7 +1474,7 @@ public final class WorldBinderMapScreen extends Screen {
                 context.nextStratum();
                 drawDropdownChrome(context);
             }
-            super.extractRenderState(context, vmx, vmy, delta);
+            super.extractFrame(context, vmx, vmy, delta);
 
             if (!dragging && dropdown == Dropdown.NONE && insideMap(vmx, vmy)) {
                 if (hoveredWaypoint != null) {

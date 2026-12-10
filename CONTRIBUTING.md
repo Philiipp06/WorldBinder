@@ -79,7 +79,7 @@ Useful tasks:
 | `./gradlew buildFabric` / `./gradlew buildNeoForge` | Builds the selected loader artifact |
 | `./gradlew regressionTest` | Standalone archive/update/read-back/failure tests using Minecraft classes; no in-game claim |
 | `./gradlew runClient` | Starts a development client with WorldBinder |
-| `./gradlew :neoforge:runClient` | Starts a NeoForge 26.3 development client |
+| `./gradlew :neoforge:runClient` | Starts a NeoForge 26.4 development client |
 | `./gradlew runClientTest` | Runs the automated client game test (UI, settings, movement, live map, capture/cache/recovery/export) and writes screenshots to `build/client-test/screenshots` |
 | `./gradlew runProjectTest runProjectRestartTest` | Real Fabric client/server packets, export opening, then archive resume/re-export in a separate Minecraft process |
 | `./gradlew :neoforge:runSmokeTest` | Real NeoForge client/integrated-server capture, movement, UI, reload and export smoke checks |
@@ -87,13 +87,17 @@ Useful tasks:
 | `node scripts/qa/dedicated-server.mjs` then `./gradlew runServerRecordTest runServerResumeTest` | Real vanilla multiplayer with an HTTP pack, long capture, autosaves and full process restart; loopback test setup only |
 | `./gradlew :neoforge:runMultiplayerSmokeTest` | NeoForge client-only command and actual pack texture on that unmodded dedicated server |
 
-WorldBinder ships **one Fabric jar for Minecraft 26.1 – 26.3** and a separate **NeoForge 26.3** jar. Shared code is in `src/main/`; loader event/key/render/path integration is in `src/fabric/` and `neoforge/src/main/`. Keep common code independent of loader APIs. Tests are separate source sets. The build targets 26.3; Fabric compatibility is checked by loading the packaged jar on older versions, for example (quote each `-P...` argument in PowerShell):
+WorldBinder ships **one Fabric jar for Minecraft 26.1 – 26.4** and a separate **NeoForge jar for 26.3 – 26.4**. Shared code is in `src/main/`; loader event/key/render/path integration is in `src/fabric/` and `neoforge/src/main/`. Keep common code independent of loader APIs. Tests are separate source sets. Both loaders build against 26.4; `./gradlew :neoforge:compileJava -PneoforgeVersion=26.3.0.95` also compiles the shared code against 26.3, and Fabric compatibility is checked by loading the packaged jar on older versions, for example (quote each `-P...` argument in PowerShell):
 
 ```bash
-./gradlew runClientTest -PcompatibilityJar=build/libs/worldbinder-<version>+mc26.1-26.3-fabric.jar -Pminecraft_version=26.1 -Pfabric_version=0.145.1+26.1 -Pmodmenu_version=18.0.0
+./gradlew runClientTest -PcompatibilityJar=build/libs/worldbinder-<version>+mc26.1-26.4-fabric.jar -Pminecraft_version=26.1 -Pfabric_version=0.145.1+26.1 -Pmodmenu_version=18.0.0
 ```
 
-If you use Minecraft classes that changed between 26.1 and 26.3, go through the reflection helpers in `net.worldbinder.compat` instead of calling them directly.
+If you use Minecraft classes that changed between 26.1 and 26.4, go through the reflection helpers in `net.worldbinder.compat` instead of calling them directly. Before a release, check that the packaged jars still link against older releases; it reports field and method references whose exact type no longer exists there (Mojang changed several between 26.3 and 26.4):
+
+```bash
+java scripts/qa/LinkCheck.java build/libs/worldbinder-<version>+mc26.1-26.4-fabric.jar <minecraft-26.3.jar>
+```
 
 See [1.7.0 verification](docs/1.7.0-validation.md) for target-native server commands and the actual evidence. Report builds, standalone tests, automated in-game tests and manual acceptance separately. Do not turn declared compatibility or shared code into an assertion that every modpack or Minecraft target was tested.
 

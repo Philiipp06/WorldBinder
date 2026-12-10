@@ -832,6 +832,7 @@ public final class WorldBinderConfigScreen extends WorldBinderConfigScreenView {
                 toggleSpec("worldbinder.config.stats", "worldbinder.tooltip.config.stats", () -> config.exportStats, v -> config.exportStats = v),
                 toggleSpec("worldbinder.config.advancements", "worldbinder.tooltip.config.advancements", () -> config.exportAdvancements, v -> config.exportAdvancements = v),
                 toggleSpec("worldbinder.config.zip", "worldbinder.tooltip.config.zip", () -> config.zipWorldExport, v -> config.zipWorldExport = v),
+                toggleSpec("worldbinder.config.incremental", "worldbinder.tooltip.config.incremental", () -> config.incrementalWorldExport, v -> config.incrementalWorldExport = v),
                 toggleSpec("worldbinder.config.queue_diagnostics", "worldbinder.tooltip.config.queue_diagnostics", () -> config.queueDebugDiagnostics, v -> config.queueDebugDiagnostics = v));
     }
 
@@ -961,8 +962,23 @@ public final class WorldBinderConfigScreen extends WorldBinderConfigScreenView {
         return java.util.Arrays.stream(rules).filter(rule -> !gameRules.isDefault(target, rule)).toArray(String[]::new);
     }
 
+    /**
+     * As many category tabs per row as fit without shortening any label in the active language (German and French
+     * names are considerably longer than English ones); at least two per row.
+     */
     private int gameRuleCategoryColumns(int w) {
-        return w < 420 ? 2 : w < 640 ? 4 : GameRuleSettings.categories();
+        int categories = GameRuleSettings.categories();
+        if (font == null) return w < 420 ? 2 : w < 640 ? 4 : categories;
+        int widest = 0;
+        for (GameRuleCatalog.Category category : GameRuleCatalog.Category.values())
+            widest = Math.max(widest, font.width(Component.translatable(GameRuleCatalog.categoryKey(category))));
+        int icon = WorldBinder.config().uiShowIcons ? WbIcon.SIZE + 5 : 0;
+        for (int cols = Math.min(categories, w < 420 ? 2 : categories); cols > 2; cols--) {
+            int tabW = (w - 6 * (cols - 1)) / cols;
+            int badge = tabW >= 92 ? font.width("88/88") + 8 + 6 + 4 : 0;
+            if (widest + icon + badge + 2 * 9 <= tabW) return cols;
+        }
+        return 2;
     }
 
     private AbstractWidget gameRuleControl(int x, int y, int w, String rule, String target) {
@@ -1076,16 +1092,16 @@ public final class WorldBinderConfigScreen extends WorldBinderConfigScreenView {
 
     private <T extends AbstractWidget> T addContentWidget(T widget) {
         if (widget instanceof WbEditBox styled) {
-            widget.visible = isInContentArea(styled.chromeY(), styled.chromeHeight());
+            net.worldbinder.compat.UiCompat.setVisible(widget, isInContentArea(styled.chromeY(), styled.chromeHeight()));
         } else {
-            widget.visible = isInContentArea(widget.getY(), widget.getHeight());
+            net.worldbinder.compat.UiCompat.setVisible(widget, isInContentArea(widget.getY(), widget.getHeight()));
         }
         addRenderableWidget(widget);
         return widget;
     }
 
     private <T extends AbstractWidget> T addIfVisible(T widget, int y, int h) {
-        widget.visible = isInContentArea(y, h);
+        net.worldbinder.compat.UiCompat.setVisible(widget, isInContentArea(y, h));
         addRenderableWidget(widget);
         return widget;
     }
@@ -1373,6 +1389,7 @@ public final class WorldBinderConfigScreen extends WorldBinderConfigScreenView {
                 c.exportStats = defaults.exportStats;
                 c.exportAdvancements = defaults.exportAdvancements;
                 c.zipWorldExport = defaults.zipWorldExport;
+                c.incrementalWorldExport = defaults.incrementalWorldExport;
                 c.queueDebugDiagnostics = defaults.queueDebugDiagnostics;
                 c.resourcePackFallbackMode = defaults.resourcePackFallbackMode;
                 c.showResourcePackFallbackWarning = defaults.showResourcePackFallbackWarning;

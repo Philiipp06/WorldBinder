@@ -137,7 +137,12 @@ public final class SceneLibrary {
         Files.createDirectories(destination.getParent());
         Path staging = destination.resolveSibling("." + destination.getFileName() + ".writing-" + java.util.UUID.randomUUID());
         try {
-            ExportValidationReport checked = writeWorldFolder(scene, staging, progress);
+            // Incremental export: unchanged region files of the newest earlier export of this project are copied.
+            Path previous = net.worldbinder.WorldBinder.config().incrementalWorldExport
+                    ? net.worldbinder.export.common.IncrementalChunkIndex.findPrevious(destination.getParent(), scene.projectId,
+                        net.worldbinder.version.TargetMinecraftVersion.resolve(scene.targetMinecraftVersion).effectiveDataVersion())
+                    : null;
+            ExportValidationReport checked = writeWorldFolder(scene, staging, progress, previous);
             if (!checked.filesValid) throw new net.worldbinder.validation.FindingIOException(net.worldbinder.validation.Finding.of("worldbinder.error.written_world_failed_read_back_validation_value", checked.errors));
             checked.folder = destination.toAbsolutePath().toString();
             ExportValidator.writeReport(scene, staging, checked);
@@ -158,7 +163,7 @@ public final class SceneLibrary {
         }
     }
 
-    private ExportValidationReport writeWorldFolder(WorldScene scene, Path folder, StorageProgress progress) throws IOException {
+    private ExportValidationReport writeWorldFolder(WorldScene scene, Path folder, StorageProgress progress, Path previousExport) throws IOException {
         ProjectData.discoverMapIds(scene);
         WorldBinderPaths.ensureBaseFolders();
         if (progress != null) progress.update(StorageStage.VALIDATE, Lang.stored("worldbinder.storage.progress.prepare_folder"), 0.08D);
@@ -173,7 +178,9 @@ public final class SceneLibrary {
         WorldScene exportScene=net.worldbinder.export.common.DimensionExportView.prepare(net.worldbinder.export.common.ExportFiltering.apply(scene));
 
         if (progress != null) progress.update(StorageStage.VANILLA_WORLD, Lang.stored("worldbinder.storage.progress.write_regions"), 0.34D);
-        VanillaWorldExporter.ExportResult export = VanillaWorldExporter.export(exportScene, folder, progress);
+        VanillaWorldExporter.ExportResult export = VanillaWorldExporter.export(exportScene, folder, progress, previousExport);
+        if (export.reusedRegions() > 0)
+            scene.storageNotes.add(Lang.stored("worldbinder.export.incremental_note", export.reusedRegions(), export.reusedRegions() + export.writtenRegions(), previousExport.getFileName().toString()));
 
         if (progress != null) progress.update(StorageStage.MAP_DATA, Lang.stored("worldbinder.storage.progress.write_metadata"), 0.62D);
         writePlayerMetadata(exportScene, folder);

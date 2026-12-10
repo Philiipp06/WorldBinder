@@ -22,13 +22,13 @@ final class BetaContainerChecks {
     private void check(boolean value,String text){checks++;if(!value)throw new AssertionError(text);}
     private boolean click(Minecraft client,String key){
         var screen=ClientCompat.screen(client);if(screen==null)return false;
-        for(var child:screen.children())if(child instanceof Button button&&button.active&&button.visible&&button.getMessage().getString().equals(Lang.string(key))) {
+        for(var child:screen.children())if(child instanceof Button button&&button.active&&net.worldbinder.compat.UiCompat.visible(button)&&button.getMessage().getString().equals(Lang.string(key))) {
             boolean consumed=screen.mouseClicked(new MouseButtonEvent(button.getX()+button.getWidth()/2.0,button.getY()+button.getHeight()/2.0,new MouseButtonInfo(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT,0)),false);
             screen.mouseReleased(new MouseButtonEvent(button.getX()+button.getWidth()/2.0,button.getY()+button.getHeight()/2.0,new MouseButtonInfo(com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT,0)));check(consumed,"Container overlay consumes its mouse input before inventory handling");return true;
         }return false;
     }
     boolean tick(Minecraft client)throws Exception{
-        ticks++;if(ticks-since>600)throw new AssertionError("Beta container checks timed out at "+stage+" controls="+(ClientCompat.screen(client)==null?"no screen":ClientCompat.screen(client).children().stream().filter(Button.class::isInstance).map(Button.class::cast).map(b->b.getMessage().getString()+" visible="+b.visible+" active="+b.active).toList()));
+        ticks++;if(ticks-since>600)throw new AssertionError("Beta container checks timed out at "+stage+" controls="+(ClientCompat.screen(client)==null?"no screen":ClientCompat.screen(client).children().stream().filter(Button.class::isInstance).map(Button.class::cast).map(b->b.getMessage().getString()+" visible="+net.worldbinder.compat.UiCompat.visible(b)+" active="+b.active).toList()));
         var capture=WorldBinderClient.capture();
         switch(stage){
             case 0->{BetaUiChecks.prepareImages(client);original=WorldBinder.config().captureDefaults.copy();var policy=new CaptureSettings();policy.liveEntityFilters=true;policy.entities.armorStands=true;policy.entities.droppedItems=true;policy.entities.experienceOrbs=true;policy.entities.entityIds.add("minecraft:chest_minecart");WorldBinder.config().captureDefaults=policy;

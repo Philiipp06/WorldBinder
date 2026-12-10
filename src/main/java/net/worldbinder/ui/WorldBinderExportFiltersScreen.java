@@ -12,7 +12,7 @@ import net.worldbinder.ui.component.*;
 import net.worldbinder.util.*;
 import java.util.concurrent.CompletableFuture;
 
-public final class WorldBinderExportFiltersScreen extends Screen {
+public final class WorldBinderExportFiltersScreen extends net.worldbinder.ui.component.WbScreen {
     private final Screen parent;private final WorldScene scene;private final Runnable changed;
     private final ExportFilterSettings draft;
     private EditBox entities,blocks;private String entityText,blockText,error="";
@@ -44,7 +44,7 @@ public final class WorldBinderExportFiltersScreen extends Screen {
             }catch(IllegalArgumentException exception){error=exception instanceof net.worldbinder.validation.FindingException found?Lang.stored(found.finding().key(),found.finding().arguments().toArray()):exception.getMessage();}
         }));
     }
-    @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partial){
+    @Override protected void extractFrame(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial){
         graphics.fill(0,0,width,height,WbTheme.BACKDROP);int w=Math.min(440,width-36),x=(width-w)/2;
         WbChrome.drawPanel(graphics,x-10,8,w+20,height-16);GuiText.drawCenteredTextWithShadow(graphics,font,title,width/2,18,WbTheme.TEXT);
         WbText.drawClipped(graphics,font,Lang.text("worldbinder.filters.entity_ids"),x,90,w,WbTheme.TEXT_SOFT);
@@ -52,7 +52,7 @@ public final class WorldBinderExportFiltersScreen extends Screen {
         String summary=Lang.string("worldbinder.filters.counting");if(counts.isDone()&&!counts.isCompletedExceptionally()){var value=counts.join();summary=Lang.string("worldbinder.filters.summary",value.blocks(),value.blockEntities(),value.entities());}
         WbText.drawClipped(graphics,font,Component.literal(error.isEmpty()?summary:Lang.resolve(error)),x,170,w,error.isEmpty()?WbTheme.ACCENT:WbTheme.ERROR);
         WbText.drawClipped(graphics,font,Lang.text("worldbinder.filters.original_kept"),x,190,w,WbTheme.TEXT_SOFT);
-        super.extractRenderState(graphics,mouseX,mouseY,partial);
+        super.extractFrame(graphics,mouseX,mouseY,partial);
     }
     @Override public void onClose(){ClientCompat.setScreen(minecraft,parent);}
 }

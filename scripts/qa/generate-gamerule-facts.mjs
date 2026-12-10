@@ -12,7 +12,7 @@ import {fileURLToPath} from 'node:url';
 const workspace = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const javap = process.argv[2] || (process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', 'javap') : 'javap');
 const output = path.join(workspace, 'src/main/resources/data/worldbinder/gamerules/26.json');
-const versions = [['26.1', 4786], ['26.1.1', 4788], ['26.1.2', 4790], ['26.2', 4903], ['26.3', 5023]];
+const versions = [['26.1', 4786], ['26.1.1', 4788], ['26.1.2', 4790], ['26.2', 4903], ['26.3', 5023], ['26.4', 5136]];
 
 function findJar(version) {
   const root = path.join(workspace, '.gradle/loom-cache/minecraftMaven/net/minecraft');

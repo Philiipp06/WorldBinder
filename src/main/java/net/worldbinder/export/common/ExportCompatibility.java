@@ -31,9 +31,72 @@ public final class ExportCompatibility {
         return TargetBlockRegistry.constrain(automatic(raw, version),version);
     }
 
+    /** First data version of Minecraft 26.4 (Deep Freeze); older targets do not know its blocks, entities and biome. */
+    public static final int DEEP_FREEZE = 5116;
+
+    /**
+     * Shape-preserving stand-ins for blocks added in 26.4, valid in 26.3. Older targets convert the result further.
+     * Slabs, stairs and walls stay slabs, stairs and walls; properties without an equivalent are dropped.
+     */
+    static String deepFreezeBlock(String state) {
+        String name = id(state);
+        String path = name.substring("minecraft:".length());
+        String shape = path.endsWith("_slab") ? "slab" : path.endsWith("_stairs") ? "stairs" : path.endsWith("_wall") ? "wall" : null;
+        boolean calcite = path.contains("calcite"), polished = path.startsWith("polished_calcite");
+        boolean pale = path.startsWith("snow_brick") || path.startsWith("packed_ice_brick");
+        if (shape != null && (calcite || pale)) {
+            String target = switch (shape) {
+                case "slab" -> pale ? "minecraft:quartz_slab" : polished ? "minecraft:polished_diorite_slab" : "minecraft:diorite_slab";
+                case "stairs" -> pale ? "minecraft:quartz_stairs" : polished ? "minecraft:polished_diorite_stairs" : "minecraft:diorite_stairs";
+                default -> "minecraft:diorite_wall";
+            };
+            return target + properties(state);
+        }
+        return switch (path) {
+            case "polished_calcite" -> "minecraft:polished_diorite";
+            case "polished_calcite_bricks" -> "minecraft:calcite";
+            case "calcite_pillar" -> "minecraft:quartz_pillar" + properties(state);
+            case "snow_bricks" -> "minecraft:snow_block";
+            case "packed_ice_bricks", "chiseled_packed_ice" -> "minecraft:packed_ice";
+            case "brittle_ice" -> "minecraft:ice";
+            case "chiseled_soulshale" -> "minecraft:soul_soil";
+            case "icicle" -> "minecraft:pointed_dripstone" + properties(removeProperty(state, "attached"));
+            case "ice_crystal" -> "minecraft:amethyst_cluster" + properties(state);
+            default -> null;
+        };
+    }
+
+    /** Item IDs added in 26.4, mapped to an item that 26.3 knows; {@code null} when the ID is not new. */
+    public static String deepFreezeItem(String id) {
+        if (id == null || !id.startsWith("minecraft:")) return null;
+        return switch (id) {
+            case "minecraft:frostbite_spawn_egg" -> "minecraft:zombie_spawn_egg";
+            case "minecraft:ice_ball" -> "minecraft:snowball";
+            case "minecraft:music_disc_flurry" -> "minecraft:music_disc_cat";
+            default -> {
+                String block = deepFreezeBlock(id);
+                yield block == null ? null : id(block);
+            }
+        };
+    }
+
+    private static String properties(String state) {
+        int start = state.indexOf('[');
+        return start < 0 ? "" : state.substring(start);
+    }
+
     public static String automatic(String state, int version) {
         String name = id(state);
         if (!name.startsWith("minecraft:")) return state;
+        if (version < DEEP_FREEZE) {
+            String standIn = deepFreezeBlock(state);
+            if (standIn != null) return automatic(standIn, version);
+            if (name.equals("minecraft:jukebox")) state = removeProperty(state, "playlist_mode");
+        }
+        // 1.13 has no diorite slabs, stairs or walls (also reached through the 26.4 stand-ins above).
+        if (version < 1952 && (name.equals("minecraft:diorite_slab") || name.equals("minecraft:polished_diorite_slab"))) return "minecraft:stone_slab" + properties(state);
+        if (version < 1952 && (name.equals("minecraft:diorite_stairs") || name.equals("minecraft:polished_diorite_stairs"))) return "minecraft:stone_brick_stairs" + properties(state);
+        if (version < 1952 && name.equals("minecraft:diorite_wall")) return automatic("minecraft:cobblestone_wall" + properties(state), version);
         if(version<1952&&name.equals("minecraft:oak_sign"))return state.replace("minecraft:oak_sign","minecraft:sign");
         if(version<1952&&name.equals("minecraft:oak_wall_sign"))return state.replace("minecraft:oak_wall_sign","minecraft:wall_sign");
         if(version<3698&&name.equals("minecraft:short_grass"))return "minecraft:grass";
@@ -69,6 +132,7 @@ public final class ExportCompatibility {
 
     public static String biome(String biome, int version) {
         if(version>=2860)biome=LegacyBiomes.modernName(biome);
+        if (version < DEEP_FREEZE && biome.equals("minecraft:ice_caves")) biome = "minecraft:dripstone_caves";
         if (version < 4189 && biome.equals("minecraft:pale_garden")) return "minecraft:dark_forest";
         if (version < 3463 && biome.equals("minecraft:cherry_grove")) return "minecraft:forest";
         if (version < 3105 && biome.equals("minecraft:mangrove_swamp")) return "minecraft:swamp";
@@ -78,6 +142,8 @@ public final class ExportCompatibility {
 
     public static String entityType(String id, int version) {
         if(id==null||id.isBlank())return "minecraft:armor_stand";
+        if(version<DEEP_FREEZE&&id.equals("minecraft:frostbite"))id="minecraft:zombie";
+        if(version<DEEP_FREEZE&&id.equals("minecraft:ice_ball"))id="minecraft:snowball";
         if(version<3337&&(id.endsWith(":block_display")||id.endsWith(":item_display")||id.endsWith(":text_display")||id.endsWith(":interaction")))return "minecraft:armor_stand";
         if(version<3463&&(id.equals("minecraft:camel")||id.equals("minecraft:sniffer")))return "minecraft:pig";
         if(version<3837&&id.equals("minecraft:armadillo"))return "minecraft:pig";
@@ -157,7 +223,11 @@ public final class ExportCompatibility {
         }
         for (var snapshot : scene.chunkSnapshots.values()) for (var section : snapshot.sections.values()) {
             if (!section.hasBiomes()) continue;
-            for (String original : section.biomes) {
+            List<String> sources = new ArrayList<>(Arrays.asList(section.biomes));
+            // Per-block targets also write biomes that occur only between the 4×4×4 cell centres.
+            if (version >= WorldExportEngine.PER_BLOCK_BIOME_VERSION && section.hasFineBiomes())
+                for (String fine : section.fineBiomePalette) if (!sources.contains(fine)) sources.add(fine);
+            for (String original : sources) {
                 String changed = version < 2860 ? net.worldbinder.util.Lang.stored(LegacyBiomes.known(original)?"worldbinder.version.legacy_biome":"worldbinder.version.legacy_biome_unknown",LegacyBiomes.numeric(original, version)) : biome(original, version);
                 if (version >= 2860 && changed.equals(original)) continue;
                 String key = "biome:" + original + ":" + changed;

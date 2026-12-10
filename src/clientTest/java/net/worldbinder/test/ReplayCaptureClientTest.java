@@ -65,7 +65,7 @@ final class ReplayCaptureClientTest {
         Path folder=folder();if(!Files.isDirectory(folder))return Set.of();try(var files=Files.walk(folder,3)){return files.filter(Files::isRegularFile).filter(p->p.toString().endsWith(provider.equals("flashback")?".zip":".mcpr")).collect(java.util.stream.Collectors.toSet());}
     }
     private static boolean valid(Path path){try(var zip=new java.util.zip.ZipFile(path.toFile())){return zip.size()>2;}catch(Exception ignored){return false;}}
-    private static boolean button(Minecraft client,String label){var screen=ClientCompat.screen(client);if(screen==null)return false;for(var child:screen.children())if(child instanceof Button b&&b.active&&b.visible&&b.getMessage().getString().equals(label)){b.onPress(new KeyEvent(257,0,0));return true;}return false;}
+    private static boolean button(Minecraft client,String label){var screen=ClientCompat.screen(client);if(screen==null)return false;for(var child:screen.children())if(child instanceof Button b&&b.active&&net.worldbinder.compat.UiCompat.visible(b)&&b.getMessage().getString().equals(label)){b.onPress(net.worldbinder.compat.ClientCompat.keyEvent(257,0,0));return true;}return false;}
     private static void open(Path file)throws Exception{if(provider.equals("flashback"))invoke(flash(),"openReplayWorld",file);else invoke(replay(),"startReplay",file.toFile());}
     private static void seek(long millis)throws Exception{
         if(provider.equals("flashback")){Object server=invoke(flash(),"getReplayServer");server.getClass().getField("replayPaused").set(server,true);invoke(server,"goToReplayTick",(int)(millis/50));}
@@ -99,7 +99,7 @@ final class ReplayCaptureClientTest {
                     client(context,c->{ExpansionScenario.command(c,"setblock 2 64 1 air");return null;});context.waitTicks(30);
                     if(provider.equals("flashback")){
                         client(context,c->{invoke(flash(),"finishRecordingReplay");return null;});
-                        waitFor(context,c->{var screen=ClientCompat.screen(c);if(screen!=null&&screen.getClass().getName().endsWith("SaveReplayScreen"))for(var child:screen.children())if(child instanceof Button b&&b.active&&b.getMessage().getString().toLowerCase(Locale.ROOT).contains("save")&&!b.getMessage().getString().toLowerCase(Locale.ROOT).contains("cancel")){b.onPress(new KeyEvent(257,0,0));break;}return recordings().stream().anyMatch(p->!old.contains(p)&&valid(p));},"Flashback writes a real replay ZIP");
+                        waitFor(context,c->{var screen=ClientCompat.screen(c);if(screen!=null&&screen.getClass().getName().endsWith("SaveReplayScreen"))for(var child:screen.children())if(child instanceof Button b&&b.active&&b.getMessage().getString().toLowerCase(Locale.ROOT).contains("save")&&!b.getMessage().getString().toLowerCase(Locale.ROOT).contains("cancel")){b.onPress(net.worldbinder.compat.ClientCompat.keyEvent(257,0,0));break;}return recordings().stream().anyMatch(p->!old.contains(p)&&valid(p));},"Flashback writes a real replay ZIP");
                     }
                 }
                 waitFor(context,c->recordings().stream().anyMatch(p->!old.contains(p)&&valid(p)),"upstream replay archive finalized after source disconnect");recording=recordings().stream().filter(p->!old.contains(p)&&valid(p)).findFirst().orElseThrow();check(stoneTime>=0&&goldTime>stoneTime,"Recorder timestamps describe two different received world states");

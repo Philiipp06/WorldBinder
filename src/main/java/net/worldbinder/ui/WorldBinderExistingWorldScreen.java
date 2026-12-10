@@ -14,7 +14,7 @@ import net.worldbinder.ui.component.WbText;
 import net.worldbinder.ui.component.WbTooltips;
 import net.worldbinder.util.Lang;
 
-public final class WorldBinderExistingWorldScreen extends Screen {
+public final class WorldBinderExistingWorldScreen extends net.worldbinder.ui.component.WbScreen {
     private final Screen parent;
     private final SceneCaptureService capture;
 
@@ -58,8 +58,7 @@ public final class WorldBinderExistingWorldScreen extends Screen {
         }));
     }
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    @Override protected void extractFrame(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         int realWidth = width;
         int realHeight = height;
         WbLayout.UiScale uiScale = WbLayout.uiScale(realWidth, realHeight);
@@ -84,7 +83,7 @@ public final class WorldBinderExistingWorldScreen extends Screen {
         WbText.drawClipped(context, font, Lang.text("worldbinder.existing.target", capture.targetFolderName()), left + 30, top + 74, w - 60, WbTheme.TEXT_MUTED);
         WbText.drawClipped(context, font, Lang.text("worldbinder.existing.help"), left + 30, top + 96, w - 60, WbTheme.TEXT_DIM);
         if (WorldBinder.config().confirmExistingWorld) {
-            super.extractRenderState(context, virtualMouseX, virtualMouseY, delta);
+            super.extractFrame(context, virtualMouseX, virtualMouseY, delta);
         }
         } finally {
             width = realWidth;

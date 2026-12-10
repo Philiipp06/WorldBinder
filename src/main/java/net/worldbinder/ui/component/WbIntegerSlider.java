@@ -45,8 +45,17 @@ public final class WbIntegerSlider extends AbstractSliderButton {
         return currentValue;
     }
 
-    @Override
+    /** Minecraft 26.4+ entry point. */
+    public void extractWidgetRenderState(GuiGraphicsExtractor context) {
+        extractSlider(context);
+    }
+
+    /** Minecraft 26.1–26.3 entry point. */
     public void extractWidgetRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+        extractSlider(context);
+    }
+
+    private void extractSlider(GuiGraphicsExtractor context) {
         int x = getX();
         int y = getY();
         int width = getWidth();
@@ -54,7 +63,7 @@ public final class WbIntegerSlider extends AbstractSliderButton {
         long now = System.nanoTime();
         long elapsed = lastFrameNanos == 0L ? 0L : now - lastFrameNanos;
         lastFrameNanos = now;
-        hoverProgress = WbMotion.approach(hoverProgress, isHoveredOrFocused() && active ? 1.0F : 0.0F, elapsed, 14.0F);
+        hoverProgress = WbMotion.approach(hoverProgress, net.worldbinder.compat.UiCompat.highlighted(this) && active ? 1.0F : 0.0F, elapsed, 14.0F);
         dragProgress = WbMotion.approach(dragProgress, dragging ? 1.0F : 0.0F, elapsed, 16.0F);
         displayedValue = WbMotion.approach(displayedValue, (float) value, elapsed, 22.0F);
         int activeAccent = active ? accent : WbTheme.TEXT_DISABLED;

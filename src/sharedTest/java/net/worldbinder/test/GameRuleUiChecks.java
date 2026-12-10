@@ -28,7 +28,7 @@ final class GameRuleUiChecks {
         return screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
                 .filter(button -> button.getMessage().getString().equals(label)).findFirst().orElseThrow(() -> new AssertionError("Missing actual config control: " + label));
     }
-    private static void press(Button button) { button.onPress(new KeyEvent(ClientCompat.key("KEY_RETURN"), 0, 0)); }
+    private static void press(Button button) { button.onPress(net.worldbinder.compat.ClientCompat.keyEvent(ClientCompat.key("KEY_RETURN"), 0, 0)); }
 
     boolean tick(Minecraft client, String language) throws Exception {
         if (step == 0) {

@@ -45,6 +45,8 @@ import java.util.TreeMap;
 public final class WorldExportEngine {
     private static final int SECTION_SIZE = 16 * 16 * 16;
     private static final int BIOME_SECTION_SIZE = 4 * 4 * 4;
+    /** First data version (26.4 snapshots) with per-block section biomes and separate noise_biomes. */
+    public static final int PER_BLOCK_BIOME_VERSION = 5116;
     private static final String DEFAULT_BIOME = "minecraft:plains";
 
     private WorldExportEngine() {
@@ -55,6 +57,14 @@ public final class WorldExportEngine {
     }
 
     public static VanillaWorldExporter.ExportResult export(WorldScene scene, Path worldFolder, StorageProgress progress) throws IOException {
+        return export(scene, worldFolder, progress, null);
+    }
+
+    /**
+     * Exports into {@code worldFolder}. With {@code previousExport} (an earlier revision of the same project and target
+     * version), region files whose chunk payloads are unchanged are copied from it instead of being written again.
+     */
+    public static VanillaWorldExporter.ExportResult export(WorldScene scene, Path worldFolder, StorageProgress progress, Path previousExport) throws IOException {
         scene=DimensionExportView.prepare(ExportFiltering.apply(scene));
         Files.createDirectories(worldFolder);
         VersionProfile profile = VersionRegistry.resolve(targetVersion(scene));
@@ -69,6 +79,7 @@ public final class WorldExportEngine {
         ExportSavedDataWriter.writeReleaseFiles(worldFolder, profile);
 
         int totalChunks=0,totalBlocks=0,totalBlockEntities=0,totalEntities=0;
+        IncrementalChunkIndex index=IncrementalChunkIndex.start(worldFolder,scene.projectId,targetVersion(scene).effectiveDataVersion(),previousExport);
         for(var scope:net.worldbinder.scene.ProjectDimensions.all(scene)){
         scope.targetMinecraftVersion=scene.targetMinecraftVersion;scope.exportSettings=scene.exportSettings;
         ExportContext context=new ExportContext(scope,worldFolder,profile);
@@ -82,14 +93,15 @@ public final class WorldExportEngine {
             if(writtenLayout!=null && canMirror(writtenLayout,layout))
                 mirrorLayout(scope,writtenLayout,layout,progress,layoutIndex,layouts.size());
             else {
-                writeLayout(scope, chunks, layout, progress, layoutIndex, layouts.size());
+                writeLayout(scope, chunks, layout, progress, layoutIndex, layouts.size(), index);
                 writtenLayout=layout;
             }
         }
 
         }
+        index.write();
         ExportReadmeWriter.write(scene, worldFolder, totalChunks);
-        return new VanillaWorldExporter.ExportResult(worldFolder,totalChunks,totalBlocks,totalBlockEntities,totalEntities);
+        return new VanillaWorldExporter.ExportResult(worldFolder,totalChunks,totalBlocks,totalBlockEntities,totalEntities,index.reusedRegions(),index.writtenRegions());
     }
 
     public static Path overworldFolder(Path worldFolder) {
@@ -105,6 +117,9 @@ public final class WorldExportEngine {
         return 32-Integer.numberOfLeadingZeros(height);
     }
     public static String chunkStatus(int version){return version<1952?"fullchunk":version<2860?"full":"minecraft:full";}
+    /** Minecraft 26.4 (data version 5116) renamed the chunk generation stage field from {@code Status} to {@code status}. */
+    public static final int LOWERCASE_STATUS_FORMAT = 5116;
+    public static String chunkStatusKey(int version){return version>=LOWERCASE_STATUS_FORMAT?"status":"Status";}
 
     private static boolean canMirror(ExportLayoutSpec source,ExportLayoutSpec target) {
         return source.writeEntities()==target.writeEntities() && source.writePoi()==target.writePoi()
@@ -143,7 +158,7 @@ public final class WorldExportEngine {
     }
 
     private static void writeLayout(WorldScene scene, Map<ChunkKey, ChunkBuilder> chunks, ExportLayoutSpec layout,
-                                    StorageProgress progress, int layoutIndex, int layoutCount) throws IOException {
+                                    StorageProgress progress, int layoutIndex, int layoutCount, IncrementalChunkIndex index) throws IOException {
         Files.createDirectories(layout.dimensionFolder());
         Files.createDirectories(layout.regionFolder());
         if (isModernDimensionMirror(layout.dimensionFolder())) {
@@ -162,20 +177,35 @@ public final class WorldExportEngine {
 
         RegionWriter entityWriter = null;
         RegionWriter poiWriter = null;
-        try (RegionWriter regionWriter = new RegionWriter(regionKey, layout.regionFolder())) {
+        try (RegionWriter regionWriter = new RegionWriter(regionKey, layout.regionFolder(), index)) {
             if (layout.writeEntities() && layout.entityFolder() != null) {
-                entityWriter = new RegionWriter(entityKey, layout.entityFolder());
+                entityWriter = new RegionWriter(entityKey, layout.entityFolder(), index);
             }
             if (layout.writePoi() && layout.poiFolder() != null) {
-                poiWriter = new RegionWriter(poiKey, layout.poiFolder());
+                poiWriter = new RegionWriter(poiKey, layout.poiFolder(), index);
             }
 
             int written = 0;
             int total = Math.max(1, chunks.size());
             int version = targetVersion(scene).effectiveDataVersion();
             Map<String,String> states = new HashMap<>();
-            for (ChunkBuilder chunk : chunks.values()) {
+            // Region by region, so each region file is complete (and comparable with the previous revision) once its
+            // last chunk is written.
+            List<ChunkBuilder> ordered = new ArrayList<>(chunks.values());
+            ordered.sort(java.util.Comparator.<ChunkBuilder>comparingInt(c -> c.pos().getRegionX()).thenComparingInt(c -> c.pos().getRegionZ()));
+            long currentRegion = Long.MIN_VALUE;
+            LegacyLightCalculator legacyLight = version < 1952 && chunks.values().stream().anyMatch(c -> c.lightInvalidated) ? new LegacyLightCalculator() : null;
+            for (ChunkBuilder chunk : ordered) {
+                long region = ChunkPos.pack(chunk.pos().getRegionX(), chunk.pos().getRegionZ());
+                if (region != currentRegion) {
+                    regionWriter.finishRegions();
+                    if (entityWriter != null) entityWriter.finishRegions();
+                    if (poiWriter != null) poiWriter.finishRegions();
+                    currentRegion = region;
+                }
                 chunk.prepare(scene, version, states);
+                if (legacyLight != null && chunk.lightInvalidated && chunk.hasBlockSections())
+                    chunk.applyLegacyLight(legacyLight.compute(chunk.key.x, chunk.key.z, legacyBlocks(scene, chunks, chunk.key, version, states)));
                 if(chunk.hasBlockSections())regionWriter.write(chunk.pos(), chunk.toChunkNbt(scene, layout.embedEntitiesInChunks()));
                 if (entityWriter != null) {
                     entityWriter.write(chunk.pos(), chunk.toEntitiesNbt(scene));
@@ -202,6 +232,22 @@ public final class WorldExportEngine {
                 poiWriter.close();
             }
         }
+    }
+
+    /** Exported states of a chunk and its eight neighbours at absolute positions (y 0–255), for {@link LegacyLightCalculator}. */
+    private static LegacyLightCalculator.Blocks legacyBlocks(WorldScene scene, Map<ChunkKey, ChunkBuilder> chunks, ChunkKey center, int version, Map<String, String> mapped) {
+        int baseX = center.x * 16 - 16, baseZ = center.z * 16 - 16;
+        String[] grid = new String[48 * LegacyLightCalculator.HEIGHT * 48];
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+            ChunkBuilder neighbour = chunks.get(new ChunkKey(center.x + dx, center.z + dz));
+            if (neighbour == null) continue;
+            for (BlockRecord record : neighbour.records) {
+                int x = scene.originX + record.x - baseX, y = scene.originY + record.y, z = scene.originZ + record.z - baseZ;
+                if (x < 0 || x >= 48 || z < 0 || z >= 48 || y < 0 || y >= LegacyLightCalculator.HEIGHT) continue;
+                grid[(x * LegacyLightCalculator.HEIGHT + y) * 48 + z] = mapped.computeIfAbsent(record.state, raw -> ExportCompatibility.state(scene, raw, version));
+            }
+        }
+        return (x, y, z) -> grid[((x - baseX) * LegacyLightCalculator.HEIGHT + y) * 48 + (z - baseZ)];
     }
 
     private static boolean isModernDimensionMirror(Path folder) {
@@ -269,6 +315,7 @@ public final class WorldExportEngine {
         private final ChunkKey key;
         private net.worldbinder.scene.ChunkSnapshot snapshot;
         private boolean lightInvalidated;
+        private LegacyLightCalculator.Result legacyLight;
         private final Map<Integer, SectionBuilder> sections = new TreeMap<>();
         private final List<CompoundTag> blockEntities = new ArrayList<>();
         private final List<EntityRecord> entities = new ArrayList<>();
@@ -304,7 +351,14 @@ public final class WorldExportEngine {
 
         private void release() {
             // Keep only references to recorded blocks between layouts; section arrays belong to one chunk.
-            sections.clear(); blockEntities.clear(); java.util.Arrays.fill(heightmap, 0);
+            sections.clear(); blockEntities.clear(); java.util.Arrays.fill(heightmap, 0); legacyLight = null;
+        }
+
+        /** Computed 1.13 light; adds the empty sections below the highest one so shadows and torch light are stored. */
+        private void applyLegacyLight(LegacyLightCalculator.Result light) {
+            legacyLight = light;
+            int highest = sections.keySet().stream().filter(y -> y >= 0 && y <= 15).max(Integer::compare).orElse(0);
+            for (int y = 0; y <= highest; y++) sections.computeIfAbsent(y, SectionBuilder::new);
         }
 
         private void addBlock(WorldScene scene, int absX, int absY, int absZ, BlockRecord record, String mapped, int version) {
@@ -355,7 +409,7 @@ public final class WorldExportEngine {
             chunk.putInt("zPos", key.z);
             chunk.putLong("LastUpdate", 0L);
             chunk.putLong("InhabitedTime", 0L);
-            chunk.putString("Status", chunkStatus(targetVersion(scene).effectiveDataVersion()));
+            chunk.putString(chunkStatusKey(targetVersion(scene).effectiveDataVersion()), chunkStatus(targetVersion(scene).effectiveDataVersion()));
             chunk.putBoolean("isLightOn", !lightInvalidated && snapshot != null && !snapshot.lightEstimated);
             chunk.put("sections", sectionsNbt(targetVersion(scene).effectiveDataVersion()));
             chunk.put("block_entities", blockEntitiesNbt());
@@ -369,7 +423,7 @@ public final class WorldExportEngine {
             }
             int version = targetVersion(scene).effectiveDataVersion();
             if (version < 2860) {
-                if(version<1952)chunk.putBoolean("LightPopulated",!lightInvalidated&&snapshot!=null&&!snapshot.lightEstimated);
+                if(version<1952)chunk.putBoolean("LightPopulated",legacyLight!=null||!lightInvalidated&&snapshot!=null&&!snapshot.lightEstimated);
                 chunk.put("Sections", chunk.get("sections")); chunk.remove("sections");
                 chunk.put("TileEntities", chunk.get("block_entities")); chunk.remove("block_entities");
                 chunk.put("TileTicks", chunk.get("block_ticks")); chunk.remove("block_ticks");
@@ -402,7 +456,14 @@ public final class WorldExportEngine {
         private ListTag sectionsNbt(int dataVersion) {
             ListTag list = new ListTag();
             for (SectionBuilder section : sections.values()) {
-                if (dataVersion >= 2860 || section.sectionY >= 0 && section.sectionY <= 15) list.add(section.toNbt(dataVersion, !lightInvalidated));
+                if (dataVersion >= 2860 || section.sectionY >= 0 && section.sectionY <= 15) {
+                    CompoundTag nbt = section.toNbt(dataVersion, !lightInvalidated && legacyLight == null);
+                    if (legacyLight != null && dataVersion < 1952) {
+                        nbt.putByteArray("SkyLight", legacyLight.sky()[section.sectionY]);
+                        nbt.putByteArray("BlockLight", legacyLight.block()[section.sectionY]);
+                    }
+                    list.add(nbt);
+                }
             }
             return list;
         }
@@ -478,12 +539,18 @@ public final class WorldExportEngine {
                 section.putLongArray("BlockStates", blockStates.getLongArray("data").orElse(new long[256]));
             } else {
                 section.put("block_states", blockStates);
-                section.put("biomes", biomesNbt(dataVersion));
+                if (dataVersion >= PER_BLOCK_BIOME_VERSION) {
+                    // 26.4+: "biomes" holds one biome per block, the former 4×4×4 cells move to "noise_biomes".
+                    section.put("biomes", fineBiomesNbt(dataVersion));
+                    section.put("noise_biomes", biomesNbt(dataVersion));
+                } else {
+                    section.put("biomes", biomesNbt(dataVersion));
+                }
             }
             if (retainLight && original != null && original.hasSkyLight()) section.putByteArray("SkyLight", original.skyLight.clone());
             if (retainLight && original != null && original.hasBlockLight()) section.putByteArray("BlockLight", original.blockLight.clone());
             // The pre-1.14 reader unconditionally constructs 2048-byte nibble arrays. Absent arrays crash it.
-            // Request relighting without stale source light; the 1.13 full-chunk reader may leave it dark (reported in compatibility review).
+            // Invalidated 1.13 chunks receive light computed by LegacyLightCalculator instead of these placeholders.
             if(dataVersion<1952){
                 if(!section.contains("BlockLight"))section.putByteArray("BlockLight",new byte[2048]);
                 if(!section.contains("SkyLight"))section.putByteArray("SkyLight",new byte[2048]);
@@ -516,6 +583,23 @@ public final class WorldExportEngine {
                 blockStates.putLongArray("data", dataVersion < 2529 ? packContiguous(values, bits) : packValues(values, bits));
             }
             return blockStates;
+        }
+
+        private CompoundTag fineBiomesNbt(int version) {
+            CompoundTag biomes = new CompoundTag();
+            ListTag palette = new ListTag();
+            Map<String, Integer> indices = new LinkedHashMap<>();
+            int[] values = new int[SECTION_SIZE];
+            boolean known = original != null && (original.hasFineBiomes() || original.hasBiomes());
+            for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+                String raw = known ? original.biomeAt(x, y, z) : null;
+                String biome = raw == null ? DEFAULT_BIOME : ExportCompatibility.biome(raw, version);
+                values[(y << 8) | (z << 4) | x] = indices.computeIfAbsent(biome, k -> indices.size());
+            }
+            for (String biome : indices.keySet()) palette.add(StringTag.valueOf(biome));
+            biomes.put("palette", palette);
+            if (indices.size() > 1) biomes.putLongArray("data", packValues(values, bitsFor(indices.size() - 1)));
+            return biomes;
         }
 
         private CompoundTag biomesNbt(int version) {
@@ -694,39 +778,108 @@ public final class WorldExportEngine {
         return packed;
     }
 
+    /**
+     * Writes chunk payloads into region files. With an incremental index from a previous revision the payloads of the
+     * current region are kept until {@link #finishRegion}; if they equal that revision's region file it is copied,
+     * otherwise written. Without one, chunks are written directly and only their hashes are recorded.
+     */
     private static final class RegionWriter implements AutoCloseable {
         private final RegionStorageInfo storageKey;
         private final Path directory;
+        private final IncrementalChunkIndex index;
         private final Map<Long, RegionFile> files = new HashMap<>();
+        private final Map<Long, Map<Integer, String>> hashes = new HashMap<>();
+        private final Map<Long, Map<ChunkPos, byte[]>> pending = new HashMap<>();
 
-        private RegionWriter(RegionStorageInfo storageKey, Path directory) throws IOException {
+        private RegionWriter(RegionStorageInfo storageKey, Path directory, IncrementalChunkIndex index) throws IOException {
             this.storageKey = storageKey;
             this.directory = directory;
+            this.index = index;
             Files.createDirectories(directory);
         }
 
         private void write(ChunkPos pos, CompoundTag nbt) throws IOException {
-            RegionFile file = file(pos);
-            try (DataOutputStream output = file.getChunkDataOutputStream(pos)) {
-                NbtIo.write(nbt, output);
+            long key = regionKey(pos);
+            int local = (pos.x() & 31) + (pos.z() & 31) * 32;
+            if (index != null && index.incremental()) {
+                var buffer = new java.io.ByteArrayOutputStream();
+                var hashing = new IncrementalChunkIndex.HashingOutput(buffer);
+                try (DataOutputStream output = new DataOutputStream(hashing)) { NbtIo.write(nbt, output); }
+                hashes.computeIfAbsent(key, k -> new TreeMap<>()).put(local, IncrementalChunkIndex.hex(hashing.digest.digest()));
+                pending.computeIfAbsent(key, k -> new LinkedHashMap<>()).put(pos, buffer.toByteArray());
+                return;
             }
+            RegionFile file = file(pos);
+            var hashing = new IncrementalChunkIndex.HashingOutput(file.getChunkDataOutputStream(pos));
+            try (DataOutputStream output = new DataOutputStream(hashing)) { NbtIo.write(nbt, output); }
+            hashes.computeIfAbsent(key, k -> new TreeMap<>()).put(local, IncrementalChunkIndex.hex(hashing.digest.digest()));
+        }
+
+        /** Completes every region file touched so far; chunks of a later region must not reopen it. */
+        private void finishRegions() throws IOException {
+            for (Long key : new ArrayList<>(hashes.keySet())) finishRegion(key);
+        }
+
+        private void finishRegion(long key) throws IOException {
+            Map<Integer, String> regionHashes = hashes.remove(key);
+            if (regionHashes == null) return;
+            Path path = path(ChunkPos.unpack(key).x(), ChunkPos.unpack(key).z());
+            Map<ChunkPos, byte[]> payloads = pending.remove(key);
+            if (index == null) { closeFile(key); return; }
+            if (payloads == null) {
+                closeFile(key);
+                index.record(path, regionHashes);
+                index.countWritten();
+                return;
+            }
+            Path previous = index.reusable(path, regionHashes);
+            if (previous != null) {
+                Files.copy(previous, path);
+                index.record(path, regionHashes);
+                index.countReused();
+                return;
+            }
+            RegionFile file = file(payloads.keySet().iterator().next());
+            for (var entry : payloads.entrySet()) {
+                try (DataOutputStream output = file.getChunkDataOutputStream(entry.getKey())) { output.write(entry.getValue()); }
+            }
+            closeFile(key);
+            index.record(path, regionHashes);
+            index.countWritten();
+        }
+
+        private static long regionKey(ChunkPos pos) {
+            return ChunkPos.pack(pos.getRegionX(), pos.getRegionZ());
+        }
+
+        private Path path(int regionX, int regionZ) {
+            return directory.resolve(String.format(Locale.ROOT, "r.%d.%d.mca", regionX, regionZ));
         }
 
         private RegionFile file(ChunkPos pos) throws IOException {
-            long key = ChunkPos.pack(pos.getRegionX(), pos.getRegionZ());
+            long key = regionKey(pos);
             RegionFile existing = files.get(key);
             if (existing != null) {
                 return existing;
             }
-            Path path = directory.resolve(String.format(Locale.ROOT, "r.%d.%d.mca", pos.getRegionX(), pos.getRegionZ()));
-            RegionFile created = new RegionFile(storageKey, path, directory, false);
+            RegionFile created = new RegionFile(storageKey, path(pos.getRegionX(), pos.getRegionZ()), directory, false);
             files.put(key, created);
             return created;
+        }
+
+        private void closeFile(long key) throws IOException {
+            RegionFile file = files.remove(key);
+            if (file != null) file.close();
         }
 
         @Override
         public void close() throws IOException {
             IOException first = null;
+            try {
+                finishRegions();
+            } catch (IOException exception) {
+                first = exception;
+            }
             for (RegionFile file : files.values()) {
                 try {
                     file.close();
@@ -738,6 +891,7 @@ public final class WorldExportEngine {
                     }
                 }
             }
+            files.clear();
             if (first != null) {
                 throw first;
             }

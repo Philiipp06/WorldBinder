@@ -12,7 +12,7 @@ import net.worldbinder.util.*;
 import java.util.*;
 
 /** Review a frozen recording before export; every replacement uses the same policy as the writer. */
-public final class WorldBinderExportScreen extends Screen {
+public final class WorldBinderExportScreen extends net.worldbinder.ui.component.WbScreen {
     static final java.util.concurrent.ExecutorService ANALYSIS=java.util.concurrent.Executors.newSingleThreadExecutor(task->{var thread=new Thread(task,"WorldBinder export analysis");thread.setDaemon(true);return thread;});
     private final Screen parent;
     private final WorldScene original;
@@ -155,7 +155,7 @@ public final class WorldBinderExportScreen extends Screen {
         cancel.run();
         net.worldbinder.compat.ClientCompat.setScreen(minecraft,parent);
     }
-    @Override public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+    @Override protected void extractFrame(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         if(analysis!=null&&analysis.isDone()){
             try{var result=analysis.join();impacts=result.impacts();counts=result.counts();}catch(RuntimeException exception){analysisFailed=true;error=Lang.stored("worldbinder.filters.failed");}
             analysis=null;rebuild();
@@ -169,7 +169,7 @@ public final class WorldBinderExportScreen extends Screen {
         if (impacts.isEmpty()) WbText.drawClipped(graphics,font,Lang.text("worldbinder.export.review.no_known_changes"),x,116,w,WbTheme.TEXT_SOFT);
         String status = error.isEmpty() ? (selected == null ? Lang.string("worldbinder.export.review.select") : selected) : error;
         WbText.drawClipped(graphics,font,Component.literal(status),x+74,footer.navigationY()+4,footer.statusWidth(),WbTheme.TEXT_SOFT);
-        super.extractRenderState(graphics,mouseX,mouseY,delta);
+        super.extractFrame(graphics,mouseX,mouseY,delta);
         WbTooltips.showHovered(this,graphics,font,mouseX,mouseY,mouseX,mouseY);
     }
 }

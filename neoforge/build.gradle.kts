@@ -3,7 +3,7 @@ import groovy.json.JsonSlurper
 
 plugins {
     java
-    id("net.neoforged.moddev") version "2.0.148"
+    id("net.neoforged.moddev") version "2.0.150"
 }
 
 version = rootProject.property("mod_version") as String
@@ -31,11 +31,13 @@ val runtimeTest = sourceSets.create("runtimeTest") {
     }
 }
 if(compatibilityNeoJar!=null)dependencies{add(runtimeTest.runtimeOnlyConfigurationName,files(compatibilityNeoJar))}
+/** Regression export matching the Minecraft version of this NeoForge build, so the client never has to upgrade it. */
+val fixtureExport = "export-" + providers.gradleProperty("neoforgeVersion").getOrElse("26.4.0.5-beta").split(".").take(2).joinToString(".")
 val prepareSmoke = tasks.register("prepareSmokeFixture") {
     dependsOn(rootProject.tasks.named("regressionTest"))
     doLast {
-        val runs = rootProject.layout.buildDirectory.dir("regression-runtime").get().asFile.listFiles()!!.filter { it.isDirectory && it.resolve("RESULT.txt").isFile && it.resolve("RESULT.txt").readText().startsWith("PASS") && it.resolve("export-26.3/level.dat").isFile }
-        val source = runs.maxBy { it.lastModified() }.resolve("export-26.3")
+        val runs = rootProject.layout.buildDirectory.dir("regression-runtime").get().asFile.listFiles()!!.filter { it.isDirectory && it.resolve("RESULT.txt").isFile && it.resolve("RESULT.txt").readText().startsWith("PASS") && it.resolve("$fixtureExport/level.dat").isFile }
+        val source = runs.maxBy { it.lastModified() }.resolve(fixtureExport)
         val fixtureName = "loader_fixture_" + System.currentTimeMillis()
         val target = rootProject.layout.buildDirectory.dir("neoforge-test/saves/$fixtureName").get().asFile
         copy { from(source); into(target) }
@@ -47,8 +49,8 @@ val prepareSmoke = tasks.register("prepareSmokeFixture") {
 val prepareExpansion = tasks.register("prepareExpansionFixture") {
     dependsOn(rootProject.tasks.named("regressionTest"))
     doLast {
-        val runs=rootProject.layout.buildDirectory.dir("regression-runtime").get().asFile.listFiles()!!.filter { it.isDirectory && it.resolve("RESULT.txt").isFile && it.resolve("RESULT.txt").readText().startsWith("PASS") && it.resolve("export-26.3/level.dat").isFile }
-        val source=runs.maxBy { it.lastModified() }.resolve("export-26.3")
+        val runs=rootProject.layout.buildDirectory.dir("regression-runtime").get().asFile.listFiles()!!.filter { it.isDirectory && it.resolve("RESULT.txt").isFile && it.resolve("RESULT.txt").readText().startsWith("PASS") && it.resolve("$fixtureExport/level.dat").isFile }
+        val source=runs.maxBy { it.lastModified() }.resolve(fixtureExport)
         val fixtureName="expansion_fixture_"+System.currentTimeMillis()
         val target=rootProject.layout.buildDirectory.dir("neoforge-expansion/saves/$fixtureName").get().asFile
         copy { from(source);into(target) }
@@ -57,7 +59,8 @@ val prepareExpansion = tasks.register("prepareExpansionFixture") {
 }
 
 neoForge {
-    version = "26.3.0.95"
+    // -PneoforgeVersion=26.3.0.95 compiles the shared code against 26.3 to keep the 26.3–26.4 range honest.
+    version = providers.gradleProperty("neoforgeVersion").getOrElse("26.4.0.5-beta")
     addModdingDependenciesTo(runtimeTest)
     mods {
         if(compatibilityNeoJar==null)register("worldbinder") { sourceSet(sourceSets.main.get()) }
@@ -142,6 +145,6 @@ tasks.processResources {
 
 tasks.named("check") { dependsOn(rootProject.tasks.named("checkLanguages")) }
 tasks.jar {
-    archiveFileName.set("worldbinder-${project.version}+mc26.3-neoforge.jar")
+    archiveFileName.set("worldbinder-${project.version}+mc26.3-26.4-neoforge.jar")
     from("../LICENSE")
 }

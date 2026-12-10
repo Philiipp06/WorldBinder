@@ -16,13 +16,13 @@ config="worldbinder.mixins.json"
 [[dependencies.worldbinder]]
 modId="neoforge"
 type="required"
-versionRange="[26.3.0.95,26.4)"
+versionRange="[26.3.0.95,26.5)"
 ordering="NONE"
 side="CLIENT"
 
 [[dependencies.worldbinder]]
 modId="minecraft"
 type="required"
-versionRange="[26.3,26.4)"
+versionRange="[26.3,26.5)"
 ordering="NONE"
 side="CLIENT"

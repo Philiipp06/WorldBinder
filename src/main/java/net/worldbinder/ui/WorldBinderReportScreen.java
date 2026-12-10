@@ -9,7 +9,7 @@ import net.worldbinder.validation.*;
 import java.util.*;
 
 /** Read the complete report in-game, including chunk coordinates and long messages on small displays. */
-public final class WorldBinderReportScreen extends Screen {
+public final class WorldBinderReportScreen extends net.worldbinder.ui.component.WbScreen {
     private final Screen parent;
     private final ExportValidationReport report;
     private List<net.minecraft.util.FormattedCharSequence> lines;
@@ -35,10 +35,10 @@ public final class WorldBinderReportScreen extends Screen {
         addRenderableWidget(WbButton.create(width-140,height-32,120,20,Lang.text("worldbinder.report.back"),null,b->onClose()));
     }
     @Override public void onClose(){net.worldbinder.compat.ClientCompat.setScreen(minecraft,parent);}
-    @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mx,int my,float delta){
+    @Override protected void extractFrame(GuiGraphicsExtractor graphics, int mx, int my, float delta){
         graphics.fill(0,0,width,height,WbTheme.BACKDROP);WbChrome.drawPanel(graphics,10,10,width-20,height-20);
         GuiText.drawCenteredTextWithShadow(graphics,font,title,width/2,18,WbTheme.TEXT);
         for(int row=0;row<pageSize();row++){int index=page*pageSize()+row;if(index>=lines.size())break;graphics.text(font,lines.get(index),20,43+row*12,WbTheme.TEXT_SOFT,true);}
-        super.extractRenderState(graphics,mx,my,delta);
+        super.extractFrame(graphics,mx,my,delta);
     }
 }

@@ -36,7 +36,7 @@ public final class WorldExportGameRulesTest {
         try {
             Path root = Path.of("game-rule-regression");
             Files.createDirectories(root);
-            for (String version : new String[] {"26.1", "26.1.1", "26.1.2", "26.2", "26.3"}) {
+            for (String version : new String[] {"26.1", "26.1.1", "26.1.2", "26.2", "26.3", "26.4"}) {
                 scene.targetMinecraftVersion = version;
                 Path world = Files.createTempDirectory(root, "target-");
                 WorldExportGameRules.write(scene, world);

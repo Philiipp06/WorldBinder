@@ -4,7 +4,7 @@ This guide explains the normal WorldBinder workflow for permitted world capture,
 
 For project live filters, manual container merging, related dimensions, explicit proxy-backend assignment, automatic capture on join and capture during ReplayMod/Flashback playback, see [the German/English expansion guide](docs/1.7.0-beta-expansion.md). Exact supported upstream versions and actual tests are recorded in the validation matrix; a Fabric replay mod is not a NeoForge dependency.
 
-For inclusive F7/F8/F10 area selection, the optional container scanner, world chunk frames, export filters and Sponge v3 schematics, see [the German/English guide](docs/1.7.0-area-scanner-and-filters.md). Both world and schematic exports show a version/filter preview first. Schematics require confirmed coverage; an exported world can retain explicitly reported unknown areas. The complete project archive stays available for later exports.
+For inclusive F7/F8/F10 area selection, the optional container scanner, world chunk frames, export filters and Sponge v3 schematics, see [the German/English guide](docs/1.7.0-area-scanner-and-filters.md). Since 1.8.0 the area screen also writes Litematica `.litematic` files with the same rules. Both world and schematic exports show a version/filter preview first. Schematics require confirmed coverage; an exported world can retain explicitly reported unknown areas. The complete project archive stays available for later exports.
 
 For highlighted unopened containers in the world, the optional player list (`players.csv`), the dimension tree (`dimensions.txt`), the new Capture settings tab, version-aware game rules and the French interface, see [containers, lists and settings](docs/1.7.0-containers-lists-settings.md).
 
@@ -14,13 +14,13 @@ For the new project workflow in German and English, see [World projects / Weltpr
 
 ## 1. Install WorldBinder
 
-1. Install Minecraft 26.1, 26.1.1, 26.1.2, 26.2 or 26.3 with Fabric Loader 0.19.5 or newer.
-2. Install a Fabric API build for that Minecraft version (for example, 0.145.1+26.1 for 26.1 or 0.160.7+26.3 for 26.3).
-3. Place `worldbinder-1.7.0+mc26.1-26.3-fabric.jar` into your `mods` folder.
+1. Install Minecraft 26.1, 26.1.1, 26.1.2, 26.2, 26.3 or 26.4 with Fabric Loader 0.19.5 or newer.
+2. Install a Fabric API build for that Minecraft version (for example, 0.145.1+26.1 for 26.1, 0.160.7+26.3 for 26.3 or 0.169.2+26.4 for 26.4).
+3. Place `worldbinder-1.8.0+mc26.1-26.4-fabric.jar` into your `mods` folder.
 4. Start the game.
 5. Open Minecraft Controls and check the `WorldBinder` keybind category.
 
-Alternatively, use **Minecraft 26.3 + NeoForge 26.3.0.95 or newer** and `worldbinder-1.7.0+mc26.3-neoforge.jar`. This build needs Java 25 and does not use Fabric API or Mod Menu. Install only the jar for your loader. NeoForge support does not guarantee capture/export of every additional mod's content.
+Alternatively, use **Minecraft 26.3 with NeoForge 26.3.0.95 or newer, or Minecraft 26.4 with NeoForge 26.4.0.5-beta or newer**, and `worldbinder-1.8.0+mc26.3-26.4-neoforge.jar`. This build needs Java 25 and does not use Fabric API or Mod Menu. Install only the jar for your loader. NeoForge support does not guarantee capture/export of every additional mod's content.
 
 Default keybinds:
 
@@ -282,6 +282,8 @@ Minecraft can use this file as the world resource pack when opening the save loc
 WorldBinder is a preservation and export tool. It does not give permission to copy, redistribute or publish other people's work.
 
 Use it only when you own the content, administer the server, created the build yourself, or have explicit permission.
+
+Servers can see that you use a modded client, and Minecraft 26.4 adds a mod list packet at login. What servers can see is described under [Server visibility](README.md#server-visibility).
 
 ## 11. Reporting bugs
 

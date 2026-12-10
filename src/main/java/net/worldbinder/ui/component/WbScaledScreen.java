@@ -6,7 +6,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /** Common virtual coordinates for compact, keyboard-accessible tool screens. */
-public abstract class WbScaledScreen extends Screen {
+public abstract class WbScaledScreen extends net.worldbinder.ui.component.WbScreen {
     protected WbScaledScreen(Component title){super(title);}
     protected abstract void initContent();
     protected abstract void renderContent(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partial);
@@ -15,11 +15,11 @@ public abstract class WbScaledScreen extends Screen {
         int w=width,h=height;var scale=WbLayout.uiScale(w,h);width=scale.virtualWidth();height=scale.virtualHeight();
         try{initContent();}finally{width=w;height=h;}
     }
-    @Override public final void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partial){
+    @Override protected final void extractFrame(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial){
         int w=width,h=height;var scale=WbLayout.uiScale(w,h);int mx=scale.toVirtualX(mouseX),my=scale.toVirtualY(mouseY);
         graphics.fill(0,0,w,h,WbTheme.BACKDROP);graphics.pose().pushMatrix();graphics.pose().translate(scale.offsetX(),scale.offsetY());graphics.pose().scale(scale.scale(),scale.scale());
         width=scale.virtualWidth();height=scale.virtualHeight();
-        try{renderContent(graphics,mx,my,partial);super.extractRenderState(graphics,mx,my,partial);}finally{width=w;height=h;graphics.pose().popMatrix();}
+        try{renderContent(graphics,mx,my,partial);super.extractFrame(graphics,mx,my,partial);}finally{width=w;height=h;graphics.pose().popMatrix();}
         WbTooltips.showHovered(this,graphics,font,mx,my,mouseX,mouseY);
     }
     @Override public boolean mouseClicked(MouseButtonEvent event,boolean doubleClick){return super.mouseClicked(WbLayout.virtualMouseEvent(event,width,height),doubleClick);}

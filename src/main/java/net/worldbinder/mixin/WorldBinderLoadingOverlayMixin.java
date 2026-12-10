@@ -8,6 +8,7 @@ import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.server.packs.resources.ReloadInstance;
 import net.worldbinder.WorldBinder;
 import net.worldbinder.compat.ClientCompat;
+import net.worldbinder.compat.UiCompat;
 import net.worldbinder.config.WorldBinderConfig;
 import net.worldbinder.reload.ReloadOverlayState;
 import org.spongepowered.asm.mixin.Mixin;
@@ -32,9 +33,31 @@ public abstract class WorldBinderLoadingOverlayMixin implements ReloadOverlaySta
                 && (minecraft.level != null || screen != null && !(screen instanceof GenericMessageScreen));
     }
 
-    @Inject(method = "extractRenderState", at = @At("HEAD"))
-    private void worldbinder$beforeRender(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
-                                          float partialTick, CallbackInfo ci) {
+    // Minecraft 26.4+ passes only the extractor; 26.1–26.3 also pass mouse and partial tick.
+    @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"), require = 0)
+    private void worldbinder$beforeRender(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+        worldbinder$begin(graphics);
+    }
+
+    @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("RETURN"), require = 0)
+    private void worldbinder$afterRender(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+        worldbinder$end(graphics, UiCompat.mouseX(graphics), UiCompat.mouseY(graphics), UiCompat.partial(graphics));
+    }
+
+    @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V", at = @At("HEAD"), require = 0)
+    private void worldbinder$beforeLegacyRender(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
+                                                float partialTick, CallbackInfo ci) {
+        worldbinder$begin(graphics);
+    }
+
+    @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V", at = @At("RETURN"), require = 0)
+    private void worldbinder$afterLegacyRender(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
+                                               float partialTick, CallbackInfo ci) {
+        worldbinder$end(graphics, mouseX, mouseY, partialTick);
+    }
+
+    @Unique
+    private void worldbinder$begin(GuiGraphicsExtractor graphics) {
         worldbinder$hideReload = false;
         if (!worldbinder$allowsInteraction() || minecraft.font == null) {
             return;
@@ -43,9 +66,8 @@ public abstract class WorldBinderLoadingOverlayMixin implements ReloadOverlaySta
         graphics.enableScissor(0, 0, 0, 0);
     }
 
-    @Inject(method = "extractRenderState", at = @At("RETURN"))
-    private void worldbinder$afterRender(GuiGraphicsExtractor graphics, int mouseX, int mouseY,
-                                         float partialTick, CallbackInfo ci) {
+    @Unique
+    private void worldbinder$end(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         if (!worldbinder$hideReload) {
             return;
         }
@@ -53,7 +75,7 @@ public abstract class WorldBinderLoadingOverlayMixin implements ReloadOverlaySta
         graphics.disableScissor();
         Screen screen = ClientCompat.screen(minecraft);
         if (screen != null) {
-            screen.extractRenderState(graphics, mouseX, mouseY, partialTick);
+            UiCompat.extractScreen(screen, graphics, mouseX, mouseY, partialTick);
         }
     }
 }

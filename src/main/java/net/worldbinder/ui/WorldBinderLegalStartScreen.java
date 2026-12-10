@@ -35,7 +35,7 @@ import java.util.function.Consumer;
  * F6 capture setup: archive name with live folder preview, quick setup cards (target version, preset, radius,
  * entities), a compact permitted-use notice and a clear start action.
  */
-public final class WorldBinderLegalStartScreen extends Screen {
+public final class WorldBinderLegalStartScreen extends net.worldbinder.ui.component.WbScreen {
     private static final int[] RADIUS_STEPS = {2, 3, 5, 8, 12};
 
     private final Screen parent;
@@ -277,8 +277,7 @@ public final class WorldBinderLegalStartScreen extends Screen {
         return super.keyPressed(event);
     }
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    @Override protected void extractFrame(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         int realWidth = width;
         int realHeight = height;
         boolean transition = WbTransition.begin(context, this, realWidth, realHeight);
@@ -355,7 +354,7 @@ public final class WorldBinderLegalStartScreen extends Screen {
                 WbText.drawWrapped(context, font, Lang.string("worldbinder.legal.short_notice"), innerX + 12, legalY + 22,
                         innerW - linkW - 34, WbTheme.TEXT_SOFT, Math.max(1, (legalH - 26) / 14));
             }
-            super.extractRenderState(context, vmx, vmy, delta);
+            super.extractFrame(context, vmx, vmy, delta);
         } finally {
             width = realWidth;
             height = realHeight;

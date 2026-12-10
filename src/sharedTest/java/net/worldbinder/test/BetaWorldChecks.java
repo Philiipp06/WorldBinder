@@ -27,7 +27,7 @@ final class BetaWorldChecks {
     BetaWorldChecks(boolean resume){this.resume=resume;stage=resume?100:0;}
     private void next(int value){stage=value;since=ticks;WorldBinder.LOGGER.info("Beta world QA stage {}",value);}
     private void check(boolean value,String text){checks++;if(!value)throw new AssertionError(text);}
-    private boolean click(Minecraft client,String label){var screen=ClientCompat.screen(client);if(screen==null)return false;for(var child:screen.children())if(child instanceof Button b&&b.active&&b.visible&&b.getMessage().getString().equals(label)){b.onPress(new KeyEvent(257,0,0));return true;}return false;}
+    private boolean click(Minecraft client,String label){var screen=ClientCompat.screen(client);if(screen==null)return false;for(var child:screen.children())if(child instanceof Button b&&b.active&&net.worldbinder.compat.UiCompat.visible(b)&&b.getMessage().getString().equals(label)){b.onPress(net.worldbinder.compat.ClientCompat.keyEvent(257,0,0));return true;}return false;}
     private boolean has(WorldScene scene,String id){return scene.blocks.stream().anyMatch(b->scene.originX+b.x==1&&scene.originY+b.y==64&&scene.originZ+b.z==1&&b.state.equals(id));}
     private void cycle(Minecraft client,String dimension){if(!click(client,Lang.string("worldbinder.dimensions.view",dimension)))throw new AssertionError("Missing native dimension selector for "+dimension);}
     boolean tick(Minecraft client)throws Exception{

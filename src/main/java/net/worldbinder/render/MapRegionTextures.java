@@ -3,7 +3,6 @@ package net.worldbinder.render;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.ChunkPos;
 import net.worldbinder.WorldBinder;
@@ -20,7 +19,7 @@ import java.util.function.LongFunction;
 
 /**
  * GPU texture cache for the live map and the HUD radar. The world is split into regions of 16x16 chunks
- * (256x256 blocks, one pixel per block column). Each region is a {@link DynamicTexture} that is only repainted
+ * (256x256 blocks, one pixel per block column). Each region is a {@link net.worldbinder.compat.DynamicImageTexture} that is only repainted
  * for chunks whose snapshot changed, so drawing the map is a handful of textured quads instead of hundreds of
  * thousands of fills.
  */
@@ -293,7 +292,7 @@ public final class MapRegionTextures {
         private final int rx;
         private final int rz;
         private final NativeImage image;
-        private final DynamicTexture texture;
+        private final net.worldbinder.compat.DynamicImageTexture texture;
         private final Identifier textureId;
 
         private Region(int rx, int rz) {
@@ -301,13 +300,12 @@ public final class MapRegionTextures {
             this.rz = rz;
             this.image = new NativeImage(REGION_BLOCKS, REGION_BLOCKS, true);
             this.image.fillRect(0, 0, REGION_BLOCKS, REGION_BLOCKS, 0);
-            this.texture = new DynamicTexture(() -> "worldbinder live map region", image);
             this.textureId = Identifier.fromNamespaceAndPath(WorldBinder.MOD_ID, "live_map/region_" + (textureSerial++));
-            Minecraft.getInstance().getTextureManager().register(textureId, texture);
+            this.texture = net.worldbinder.compat.DynamicImageTexture.register(textureId, "worldbinder live map region", image);
         }
 
         private void close(Minecraft client) {
-            client.getTextureManager().release(textureId);
+            texture.close();
         }
     }
 }

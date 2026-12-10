@@ -44,7 +44,7 @@ final class NativeClientContext {
             String accept=null;
             if(screen instanceof BackupConfirmScreen)accept=Component.translatable("selectWorld.backupJoinSkipButton").getString();
             else if(screen instanceof net.minecraft.client.gui.screens.ConfirmScreen&&(screen.getTitle().getString().equals(Component.translatable("selectWorld.warning.experimental.title").getString())||screen.getTitle().getString().equals(Component.translatable("selectWorld.warning.deprecated.title").getString())||screen.getTitle().getString().equals(Component.translatable("upgradeWorld.done").getString())))accept=Component.translatable("gui.yes").getString();
-            if(accept!=null)for(var child:screen.children())if(child instanceof Button b&&b.active&&b.getMessage().getString().equals(accept)){acceptedWarning=screen;b.onPress(new KeyEvent(257,0,0));break;}
+            if(accept!=null)for(var child:screen.children())if(child instanceof Button b&&b.active&&b.getMessage().getString().equals(accept)){acceptedWarning=screen;b.onPress(net.worldbinder.compat.ClientCompat.keyEvent(257,0,0));break;}
         });
     }
     AutoCloseable openFixture()throws Exception{

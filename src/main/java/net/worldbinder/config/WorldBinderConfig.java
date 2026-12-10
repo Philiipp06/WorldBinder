@@ -243,6 +243,8 @@ public final class WorldBinderConfig {
     public boolean exportStats = true;
     public boolean exportMetadata = true;
     public boolean zipWorldExport = false;
+    /** Copy unchanged region files from the newest earlier export of the same project instead of writing them again. */
+    public boolean incrementalWorldExport = true;
     public boolean confirmExistingWorld = true;
 
     public int bossbarScalePercent = 100;

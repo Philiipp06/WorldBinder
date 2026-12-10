@@ -14,8 +14,13 @@ public abstract class AbstractContainerScreenMixin {
     @org.spongepowered.asm.mixin.Unique private net.worldbinder.ui.component.ContainerMergeControls worldbinder$mergeControls;
     @Inject(method="init",at=@At("RETURN"))
     private void worldbinder$mergeInit(CallbackInfo ci){worldbinder$mergeControls=new net.worldbinder.ui.component.ContainerMergeControls((Screen)(Object)this);}
-    @Inject(method="extractRenderState",at=@At("RETURN"))
-    private void worldbinder$mergeRender(net.minecraft.client.gui.GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partial,CallbackInfo ci){
+    // 26.4+ passes only the extractor; 26.1–26.3 also pass mouse coordinates and partial tick.
+    @Inject(method="extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",at=@At("RETURN"),require=0)
+    private void worldbinder$mergeRender(net.minecraft.client.gui.GuiGraphicsExtractor graphics,CallbackInfo ci){
+        if(worldbinder$mergeControls!=null)worldbinder$mergeControls.render(graphics,net.minecraft.client.Minecraft.getInstance().font,net.worldbinder.compat.UiCompat.mouseX(graphics),net.worldbinder.compat.UiCompat.mouseY(graphics));
+    }
+    @Inject(method="extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V",at=@At("RETURN"),require=0)
+    private void worldbinder$mergeRenderLegacy(net.minecraft.client.gui.GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partial,CallbackInfo ci){
         if(worldbinder$mergeControls!=null)worldbinder$mergeControls.render(graphics,net.minecraft.client.Minecraft.getInstance().font,mouseX,mouseY);
     }
     @Inject(method="keyPressed",at=@At("HEAD"))

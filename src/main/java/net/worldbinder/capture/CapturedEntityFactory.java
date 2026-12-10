@@ -2,7 +2,6 @@ package net.worldbinder.capture;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.Vec3;
@@ -62,7 +61,7 @@ final class CapturedEntityFactory {
 
     private static String serialize(Entity entity) {
         try {
-            TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, entity.registryAccess());
+            TagValueOutput output = net.worldbinder.compat.NbtCompat.output(entity.registryAccess());
             output.putString("id", typeId(entity));
             entity.saveWithoutId(output);
             return output.buildResult().toString();

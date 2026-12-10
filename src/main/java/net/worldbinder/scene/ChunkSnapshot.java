@@ -66,8 +66,7 @@ public final class ChunkSnapshot implements Cloneable {
             copy.replacementRanges=replacementRanges==null?null:new java.util.ArrayList<>();
             if(replacementRanges!=null)for(int[] range:replacementRanges)copy.replacementRanges.add(range.clone());
             copy.sections=new java.util.LinkedHashMap<>();
-            if(sections!=null)sections.forEach((key,value)->{var section=new ChunkSectionData();
-                section.biomes=value.biomes==null?null:value.biomes.clone();section.blockLight=value.blockLight==null?null:value.blockLight.clone();section.skyLight=value.skyLight==null?null:value.skyLight.clone();copy.sections.put(key,section);});
+            if(sections!=null)sections.forEach((key,value)->copy.sections.put(key,value.copy()));
             return copy;
         }catch(CloneNotSupportedException impossible){throw new AssertionError(impossible);}
     }

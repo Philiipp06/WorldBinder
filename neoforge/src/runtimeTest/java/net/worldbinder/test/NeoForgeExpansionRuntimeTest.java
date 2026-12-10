@@ -17,7 +17,7 @@ final class NeoForgeExpansionRuntimeTest {
         try{
             if((stage==2||stage==5||stage==6)&&net.worldbinder.compat.ClientCompat.screen(client) instanceof net.minecraft.client.gui.screens.BackupConfirmScreen screen){
                 if(acceptedWarning==screen)return;
-                for(var child:screen.children())if(child instanceof net.minecraft.client.gui.components.Button b&&b.active&&b.getMessage().getString().equals(net.minecraft.network.chat.Component.translatable("selectWorld.backupJoinSkipButton").getString())){acceptedWarning=screen;b.onPress(new net.minecraft.client.input.KeyEvent(257,0,0));WorldBinder.LOGGER.info("QA accepted the vanilla experimental-world warning for its own generated fixture");return;}
+                for(var child:screen.children())if(child instanceof net.minecraft.client.gui.components.Button b&&b.active&&b.getMessage().getString().equals(net.minecraft.network.chat.Component.translatable("selectWorld.backupJoinSkipButton").getString())){acceptedWarning=screen;b.onPress(net.worldbinder.compat.ClientCompat.keyEvent(257,0,0));WorldBinder.LOGGER.info("QA accepted the vanilla experimental-world warning for its own generated fixture");return;}
             }
             if(ticks>6000)throw new AssertionError("NeoForge expansion timed out at "+stage+"/"+scenario.stage);
             if(stage==0){

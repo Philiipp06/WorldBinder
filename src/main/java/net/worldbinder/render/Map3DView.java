@@ -3,7 +3,6 @@ package net.worldbinder.render;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.ChunkPos;
 import net.worldbinder.WorldBinder;
@@ -37,7 +36,7 @@ public final class Map3DView {
     }
 
     private NativeImage image;
-    private DynamicTexture texture;
+    private net.worldbinder.compat.DynamicImageTexture texture;
     private Identifier textureId;
     private MapRenderer3D.Frame shownFrame;
     private MapRenderer3D.Camera shownCamera;
@@ -287,13 +286,11 @@ public final class Map3DView {
     }
 
     private void allocate(int w, int h) {
-        Minecraft client = Minecraft.getInstance();
-        if (textureId != null) {
-            client.getTextureManager().release(textureId);
+        if (texture != null) {
+            texture.close();
         }
         image = new NativeImage(w, h, true);
-        texture = new DynamicTexture(() -> "worldbinder live map 3d", image);
         textureId = Identifier.fromNamespaceAndPath(WorldBinder.MOD_ID, "live_map/view3d_" + (serial++));
-        client.getTextureManager().register(textureId, texture);
+        texture = net.worldbinder.compat.DynamicImageTexture.register(textureId, "worldbinder live map 3d", image);
     }
 }

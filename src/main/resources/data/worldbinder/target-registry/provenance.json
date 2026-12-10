@@ -22,5 +22,13 @@
     "source": "Mojang official dedicated server --reports output",
     "reportSHA256": "18d83f2c0c04adda138cd8caeb8db14442628f1e6ca3c949b202db2d63573f73",
     "resourceSHA256": "7f1edbc0bdb827e0980ac16b6de01883a671d9cef3ed048b44f829c2443fdc0d"
+  },
+  {
+    "minecraft": "26.3",
+    "dataVersion": 5023,
+    "blocks": 1286,
+    "source": "Mojang official dedicated server --reports output",
+    "reportSHA256": "7a0de8aaf7b04d00c40b8ffdc4cfe75184cff2e821d336a020573201867105a4",
+    "resourceSHA256": "cf15537d1f3ac285328fdb895ef137f315cfbe7c0902f9ded08d41fcc3361e95"
   }
 ]

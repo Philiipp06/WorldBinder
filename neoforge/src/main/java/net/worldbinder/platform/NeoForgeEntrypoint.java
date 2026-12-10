@@ -27,16 +27,31 @@ public final class NeoForgeEntrypoint implements ClientPlatform {
             keys.forEach(event::register);
         });
         modBus.addListener((RegisterGuiLayersEvent event) -> event.registerBelow(VanillaGuiLayers.CHAT,
-                Identifier.fromNamespaceAndPath("worldbinder", "hud"), (graphics, delta) -> {
-                    if (renderer != null) renderer.accept(graphics, delta);
-                }));
+                Identifier.fromNamespaceAndPath("worldbinder", "hud"), new Hud()));
     }
     public Path gameDirectory() { return FMLPaths.GAMEDIR.get(); }
     public Path configDirectory() { return FMLPaths.CONFIGDIR.get(); }
     public boolean modLoaded(String id) { return ModList.get().isLoaded(id); }
-    public KeyMapping registerKey(KeyMapping key) { keys.add(key); return key; }
+    /** WorldBinder keys act on the world; the in-game context keeps them out of screens and screen-key conflicts. */
+    public KeyMapping registerKey(KeyMapping key) {
+        key.setKeyConflictContext(net.neoforged.neoforge.client.settings.KeyConflictContext.IN_GAME);
+        keys.add(key);
+        return key;
+    }
     public void endTick(Consumer<Minecraft> tick) { NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> tick.accept(Minecraft.getInstance())); }
     public void hud(BiConsumer<GuiGraphicsExtractor, DeltaTracker> renderer) { this.renderer = renderer; }
+
+    /** Implements NeoForge's GuiLayer for 26.4+ ({@code render(graphics)}) and 26.3 ({@code render(graphics, delta)}), so one jar serves both. */
+    private final class Hud implements net.neoforged.neoforge.client.gui.GuiLayer {
+        // No @Override: this method only exists in the 26.4 interface, and the source also compiles against 26.3.
+        public void render(GuiGraphicsExtractor graphics) {
+            render(graphics, Minecraft.getInstance().getDeltaTracker());
+        }
+
+        public void render(GuiGraphicsExtractor graphics, DeltaTracker delta) {
+            if (renderer != null) renderer.accept(graphics, delta);
+        }
+    }
     public void joined(Runnable action) { NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn event) -> action.run()); }
     public void disconnected(Runnable action) { NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> action.run()); }
     public void clientCommand(String name, Runnable action, Map<String,Runnable> subcommands) {

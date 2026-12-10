@@ -26,7 +26,7 @@ import net.worldbinder.util.Lang;
 import java.util.ArrayList;
 import java.util.List;
 
-abstract class WorldBinderConfigScreenView extends Screen {
+abstract class WorldBinderConfigScreenView extends net.worldbinder.ui.component.WbScreen {
     protected static final int NUMERIC_TEXT_MAX_LENGTH = 16;
     protected static final int MIN_CONTENT_WIDTH = 180;
     protected static final int SETTINGS_SIDEBAR_WIDTH = 178;
@@ -171,8 +171,7 @@ abstract class WorldBinderConfigScreenView extends Screen {
         return Math.min(190, Math.max(96, contentW / 3));
     }
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    @Override protected void extractFrame(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         int realWidth = width;
         int realHeight = height;
         boolean transition = WbTransition.begin(context, this, realWidth, realHeight);
@@ -224,7 +223,7 @@ abstract class WorldBinderConfigScreenView extends Screen {
             drawFooter(context, left, top, panelWidth, panelHeight);
             int viewportHeight = Math.max(1, contentClipBottom() - contentClipTop());
             WbChrome.drawScrollBar(context, contentX + contentW + 9, contentClipTop(), viewportHeight, scrollOffset, maxScroll, viewportHeight);
-            super.extractRenderState(context, virtualMouseX, virtualMouseY, delta);
+            super.extractFrame(context, virtualMouseX, virtualMouseY, delta);
             WbTransition.contentFade(context, contentX - 8, contentClipTop(), contentW + 24, contentClipBottom() - contentClipTop(), pageChangedMillis);
         } finally {
             width = realWidth;
@@ -686,7 +685,7 @@ abstract class WorldBinderConfigScreenView extends Screen {
 
     protected void drawInputChrome(GuiGraphicsExtractor c, int mouseX, int mouseY) {
         for (net.minecraft.client.gui.components.events.GuiEventListener child : children()) {
-            if (!(child instanceof EditBox field) || !field.visible) {
+            if (!(child instanceof EditBox field) || !net.worldbinder.compat.UiCompat.visible(field)) {
                 continue;
             }
             boolean hovered = field.isMouseOver(mouseX, mouseY);

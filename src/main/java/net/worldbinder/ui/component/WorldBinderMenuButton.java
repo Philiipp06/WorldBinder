@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-public final class WorldBinderMenuButton extends Button {
+public final class WorldBinderMenuButton extends net.worldbinder.ui.component.WbButtonBase {
     public static final int SIZE = 20;
     private static final int ICON_SIZE = 16;
     private static final int DEFAULT_GAP = 4;
@@ -37,7 +37,7 @@ public final class WorldBinderMenuButton extends Button {
     }
 
     @Override
-    protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        protected void extractButton(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         extractDefaultSprite(graphics);
         int iconX = getX() + (getWidth() - ICON_SIZE) / 2;
         int iconY = getY() + (getHeight() - ICON_SIZE) / 2;

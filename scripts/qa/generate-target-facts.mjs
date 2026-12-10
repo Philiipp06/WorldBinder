@@ -11,7 +11,7 @@ if(!output.startsWith(workspace+path.sep))throw Error('Output must stay inside t
 fs.mkdirSync(output,{recursive:true});
 const sha=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 const provenance=[];
-for(const [minecraft,dataVersion]of [['1.13.2',1631],['1.16.5',2586],['1.20.4',3700]]){
+for(const [minecraft,dataVersion]of [['1.13.2',1631],['1.16.5',2586],['1.20.4',3700],['26.3',5023]]){
   const report=fs.readFileSync(path.join(reports,minecraft,'reports/blocks.json'));
   const source=JSON.parse(report),facts={};
   for(const id of Object.keys(source).sort()){

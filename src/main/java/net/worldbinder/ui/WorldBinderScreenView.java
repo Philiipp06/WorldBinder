@@ -33,7 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-abstract class WorldBinderScreenView extends Screen {
+abstract class WorldBinderScreenView extends net.worldbinder.ui.component.WbScreen {
     protected enum Section {
         OVERVIEW("worldbinder.section.overview", "worldbinder.section.overview.short", "worldbinder.section.overview.tooltip", WbIcon.HOME),
         CAPTURE("worldbinder.section.capture", "worldbinder.section.capture.short", "worldbinder.section.capture.tooltip", WbIcon.CAPTURE),
@@ -125,9 +125,8 @@ abstract class WorldBinderScreenView extends Screen {
 
     protected abstract int captureTargetDropdownWidth(int contentW);
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(context, mouseX, mouseY, delta);
+    @Override protected void extractFrame(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+        super.extractFrame(context, mouseX, mouseY, delta);
     }
 
     protected int contentViewportTop() {

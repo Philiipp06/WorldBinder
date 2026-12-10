@@ -148,7 +148,7 @@ public final class NeoForgeRuntimeTest {
                 case 7 -> {
                     if(!(ClientCompat.screen(client) instanceof WorldBinderExportScreen))return;
                     Button button=(Button)ClientCompat.screen(client).children().stream().filter(c->c instanceof Button b&&b.getMessage().getString().equals("Save and export")).findFirst().orElseThrow();
-                    button.onPress(new net.minecraft.client.input.KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_RETURN,0,0));next(8);
+                    button.onPress(net.worldbinder.compat.ClientCompat.keyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_RETURN,0,0));next(8);
                 }
                 case 8 -> {
                     if(WorldBinderClient.capture().isCapturing()||WorldBinderClient.capture().isSaving())return;
@@ -156,7 +156,7 @@ public final class NeoForgeRuntimeTest {
                     check(ExportValidator.validate(scene,folder).filesValid,"NeoForge capture/archive/export/read-back roundtrip");
                     Path recovery=net.worldbinder.scene.RecoveryProjects.folder(WorldBinderPaths.RECOVERY_ROOT,scene).resolve("worldbinder/worldbinder_archive.json");
                     check(Files.isRegularFile(recovery),"NeoForge recorded a background recovery snapshot while capturing");
-                    Files.writeString(WorldBinderPaths.GAME_DIR.resolve("RESULT.txt"),"PASS NeoForge 26.3.0.95 / Minecraft 26.3: native world load, packet capture, container slots, original biomes/light, keybindings, map/HUD and 24 movement settings; real speed, high-jump and double-jump flight physics; resource reload; archive/export read-back. Exhaustive 24-tool combinations and external-server/manual visual review remain separate.\n");
+                    Files.writeString(WorldBinderPaths.GAME_DIR.resolve("RESULT.txt"),"PASS NeoForge "+net.neoforged.fml.ModList.get().getModContainerById("neoforge").map(c->c.getModInfo().getVersion().toString()).orElse("?")+" / Minecraft "+net.minecraft.SharedConstants.getCurrentVersion().name()+": native world load, packet capture, container slots, original biomes/light, keybindings, map/HUD and 24 movement settings; real speed, high-jump and double-jump flight physics; resource reload; archive/export read-back. Exhaustive 24-tool combinations and external-server/manual visual review remain separate.\n");
                     WorldBinder.LOGGER.info("WORLDBINDER_NEOFORGE_RUNTIME_PASS");stage=99;client.stop();
                 }
             }

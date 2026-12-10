@@ -377,7 +377,7 @@ abstract class CaptureBlockScanner {
         String blockEntityNbt = null;
         if (WorldBinder.config().captureBlockEntities && blockEntity != null) {
             try {
-                CompoundTag nbt = blockEntity.saveWithFullMetadata(client.level.registryAccess());
+                CompoundTag nbt = net.worldbinder.compat.NbtCompat.saveWithFullMetadata(blockEntity, client.level.registryAccess());
                 blockEntityNbt = nbt.toString();
             } catch (Throwable throwable) {
                 WorldBinder.LOGGER.warn(Lang.string("worldbinder.log.capture.block_entity_serialize_failed", pos), throwable);
@@ -410,7 +410,7 @@ abstract class CaptureBlockScanner {
         String blockEntityNbt = null;
         if (blockEntity != null) {
             try {
-                CompoundTag nbt = blockEntity.saveWithFullMetadata(client.level.registryAccess());
+                CompoundTag nbt = net.worldbinder.compat.NbtCompat.saveWithFullMetadata(blockEntity, client.level.registryAccess());
                 blockEntityNbt = nbt.toString();
             } catch (Throwable throwable) {
                 snapshot.markError(net.worldbinder.util.Lang.stored("worldbinder.capture.block_entity_failed", pos.toShortString()));

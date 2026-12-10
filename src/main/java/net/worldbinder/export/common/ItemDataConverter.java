@@ -30,6 +30,10 @@ public final class ItemDataConverter {
 
     public static CompoundTag item(CompoundTag source, int version) {
         CompoundTag item = source.copy();
+        if (version < ExportCompatibility.DEEP_FREEZE) {
+            String standIn = ExportCompatibility.deepFreezeItem(item.getString("id").orElse(null));
+            if (standIn != null) item.putString("id", standIn);
+        }
         if (version >= 3837) {
             if (version < 4325 && item.get("components") instanceof CompoundTag components) {
                 for (String key : new String[]{"minecraft:enchantments","minecraft:stored_enchantments"}) {

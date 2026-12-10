@@ -98,7 +98,7 @@ final class ExportFooterChecks {
             check(action.getWidth() >= client.font.width(action.getMessage()) + 14,
                     Lang.language() + " full replacement action fits at " + size[0] + "×" + size[1] + ": " + action.getMessage().getString());
         var widgets = screen.children().stream().filter(AbstractWidget.class::isInstance).map(AbstractWidget.class::cast)
-                .filter(widget -> widget.visible).toList();
+                .filter(widget -> net.worldbinder.compat.UiCompat.visible(widget)).toList();
         for (var widget : widgets)
             check(widget.getX() >= 0 && widget.getY() >= 0 && widget.getRight() <= screen.width && widget.getBottom() <= screen.height,
                     "Review control stays inside viewport " + size[0] + "×" + size[1]);
@@ -130,6 +130,6 @@ final class ExportFooterChecks {
                 .filter(button -> button.getMessage().getString().equals(Lang.string(key))).findFirst()
                 .orElseThrow(() -> new AssertionError("Missing review button: " + key));
     }
-    private static void press(Button button) { button.onPress(new KeyEvent(ClientCompat.key("KEY_RETURN"), 0, 0)); }
+    private static void press(Button button) { button.onPress(net.worldbinder.compat.ClientCompat.keyEvent(ClientCompat.key("KEY_RETURN"), 0, 0)); }
     private static void check(boolean value, String message) { checks++; if (!value) throw new AssertionError(message); }
 }

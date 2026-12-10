@@ -13,7 +13,7 @@ import net.worldbinder.ui.component.WbTooltips;
 import net.worldbinder.util.Lang;
 import net.worldbinder.capture.SceneCaptureService;
 
-public final class WorldBinderFinishProgressScreen extends Screen {
+public final class WorldBinderFinishProgressScreen extends net.worldbinder.ui.component.WbScreen {
     private final Screen parent;
     private final SceneCaptureService capture;
 
@@ -59,8 +59,7 @@ public final class WorldBinderFinishProgressScreen extends Screen {
         }));
     }
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    @Override protected void extractFrame(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         int realWidth = width;
         int realHeight = height;
         WbLayout.UiScale uiScale = WbLayout.uiScale(realWidth, realHeight);
@@ -95,7 +94,7 @@ public final class WorldBinderFinishProgressScreen extends Screen {
         int filled = (int) (barW * Math.min(1.0D, capture.scannedChunks() / (double) queueStart));
         WbChrome.drawProgressTrack(context, barX, barY, barW, 10, filled, WbTheme.ACCENT);
         WbText.drawClipped(context, font, Component.translatable("worldbinder.finish.progress_hint"), left + 28, top + 152, w - 56, WbTheme.TEXT_DIM);
-        super.extractRenderState(context, virtualMouseX, virtualMouseY, delta);
+        super.extractFrame(context, virtualMouseX, virtualMouseY, delta);
         } finally {
             width = realWidth;
             height = realHeight;

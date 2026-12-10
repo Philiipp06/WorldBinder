@@ -1,7 +1,7 @@
 import groovy.json.JsonSlurper
 
 plugins {
-    id("net.fabricmc.fabric-loom") version "1.17.21"
+    id("net.fabricmc.fabric-loom") version "1.19.7"
     id("maven-publish")
 }
 
@@ -60,7 +60,7 @@ tasks.processResources {
 
 tasks.named<Jar>("jar") {
     archiveFileName.set(
-        "${project.property("archives_base_name")}-${project.property("mod_version")}+mc26.1-26.3-fabric.jar"
+        "${project.property("archives_base_name")}-${project.property("mod_version")}+mc26.1-26.4-fabric.jar"
     )
     from("LICENSE") {
         rename { "LICENSE_${project.property("archives_base_name")}" }
@@ -228,7 +228,19 @@ tasks.register<Exec>("checkLanguages"){
 tasks.register<Exec>("testLanguageAudit") {
     group="verification";commandLine("node","--test","scripts/qa/language-audit.test.mjs")
 }
-tasks.named("check"){dependsOn("checkLanguages")}
+// The displayed version (About screen, reports, export README) is not expanded by the build, so it must match mod_version.
+tasks.register("checkVersion"){
+    group="verification"
+    val expected=project.property("mod_version") as String
+    val brand=file("src/main/java/net/worldbinder/ui/component/WbBrand.java")
+    val langs=listOf("en_us","de_de","fr_fr").map{file("src/main/resources/assets/worldbinder/lang/$it.json")}
+    inputs.files(brand,langs)
+    doLast{
+        check(brand.readText().contains("VERSION = \"$expected\"")){"WbBrand.VERSION must be $expected (gradle.properties mod_version)"}
+        for(lang in langs)check(lang.readText().contains("\"worldbinder.about.version\": \"WorldBinder $expected ")){"${lang.name}: worldbinder.about.version must name WorldBinder $expected"}
+    }
+}
+tasks.named("check"){dependsOn("checkLanguages","checkVersion")}
 tasks.register("writeQaCompileClasspath"){
     group="verification"
     doLast{val output=layout.buildDirectory.file("qa-import/minecraft-classpath.txt").get().asFile;output.parentFile.mkdirs();output.writeText(sourceSets.main.get().compileClasspath.asPath)}

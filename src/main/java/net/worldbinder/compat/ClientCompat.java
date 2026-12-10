@@ -36,6 +36,17 @@ public final class ClientCompat {
     private static final java.util.Map<String,Integer> KEY_CODES=new java.util.concurrent.ConcurrentHashMap<>();
     public static int key(String name){return KEY_CODES.computeIfAbsent(name,value->{try{return com.mojang.blaze3d.platform.InputConstants.class.getField(value).getInt(null);}catch(ReflectiveOperationException error){throw new net.worldbinder.validation.FindingStateException(net.worldbinder.validation.Finding.of("worldbinder.error.key_constant",value),error);}});}
 
+    /** A non-repeating key press; 26.4 added a {@code repeat} flag to {@link net.minecraft.client.input.KeyEvent}. */
+    public static net.minecraft.client.input.KeyEvent keyEvent(int key, int scancode, int modifiers) {
+        try {
+            var types = KEY_EVENT.getParameterTypes();
+            return (net.minecraft.client.input.KeyEvent) (types.length == 4 ? KEY_EVENT.newInstance(key, scancode, modifiers, false) : KEY_EVENT.newInstance(key, scancode, modifiers));
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException("Could not create key event", exception);
+        }
+    }
+    private static final java.lang.reflect.Constructor<?> KEY_EVENT = net.minecraft.client.input.KeyEvent.class.getDeclaredConstructors()[0];
+
     public static Screen screen(Minecraft client) {
         try {
             if (GUI_SCREEN != null) return (Screen) GUI_SCREEN.invoke(client.gui);

@@ -32,23 +32,23 @@ public final class ContainerMergeControls {
     private net.minecraft.network.chat.Component defaultLabel(){return Lang.text("worldbinder.containers.project_default",Lang.string(projectDefault?"worldbinder.export.enabled":"worldbinder.export.disabled"));}
     private void refresh(){
         var capture=WorldBinderClient.capture();boolean visible=capture!=null&&capture.isCapturing()&&capture.containerTotalSlots()>0;
-        toggle.visible=visible;
-        for(int i=0;i<buttons.size();i++){var button=buttons.get(i);button.visible=visible&&open;button.active=capture!=null&&(i==buttons.size()-1||capture.containerKnownSlots()>0);}
+        net.worldbinder.compat.UiCompat.setVisible(toggle, visible);
+        for(int i=0;i<buttons.size();i++){var button=buttons.get(i);net.worldbinder.compat.UiCompat.setVisible(button, visible&&open);button.active=capture!=null&&(i==buttons.size()-1||capture.containerKnownSlots()>0);}
     }
     public boolean click(MouseButtonEvent event,boolean doubleClick){
         refresh();
-        if(toggle.visible&&toggle.isMouseOver(event.x(),event.y()))return toggle.mouseClicked(event,doubleClick);
-        for(var button:buttons)if(button.visible&&button.isMouseOver(event.x(),event.y())){if(button.active)button.mouseClicked(event,doubleClick);return true;}
-        return open&&toggle.visible&&event.x()>=x&&event.x()<x+panelWidth&&event.y()>=26&&event.y()<152;
+        if(net.worldbinder.compat.UiCompat.visible(toggle)&&toggle.isMouseOver(event.x(),event.y()))return toggle.mouseClicked(event,doubleClick);
+        for(var button:buttons)if(net.worldbinder.compat.UiCompat.visible(button)&&button.isMouseOver(event.x(),event.y())){if(button.active)button.mouseClicked(event,doubleClick);return true;}
+        return open&&net.worldbinder.compat.UiCompat.visible(toggle)&&event.x()>=x&&event.x()<x+panelWidth&&event.y()>=26&&event.y()<152;
     }
     public void render(GuiGraphicsExtractor graphics,net.minecraft.client.gui.Font font,int mouseX,int mouseY){
-        refresh();if(!open||!toggle.visible)return;
+        refresh();if(!open||!net.worldbinder.compat.UiCompat.visible(toggle))return;
         graphics.nextStratum();
         WbChrome.drawPanel(graphics,x,26,panelWidth,126);
         WbText.drawClipped(graphics,font,Lang.text("worldbinder.containers.received",WorldBinderClient.capture().containerKnownSlots(),WorldBinderClient.capture().containerTotalSlots()),x+6,34,panelWidth-12,WbTheme.ACCENT);
         WbText.drawClipped(graphics,font,Lang.text("worldbinder.containers.empty_known"),x+6,46,panelWidth-12,WbTheme.TEXT_MUTED);
         // The native screen already renders its widgets; this surface sits behind the inline controls.
-        for(var button:buttons)if(button.visible)button.extractRenderState(graphics,mouseX,mouseY,0F);
+        for(var button:buttons)if(net.worldbinder.compat.UiCompat.visible(button))net.worldbinder.compat.UiCompat.extractWidget(button,graphics,mouseX,mouseY,0F);
         WbTooltips.showHovered(screen,graphics,font,mouseX,mouseY,mouseX,mouseY);
     }
 }

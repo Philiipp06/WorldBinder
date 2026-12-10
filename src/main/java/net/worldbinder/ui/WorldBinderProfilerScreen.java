@@ -21,7 +21,7 @@ import net.worldbinder.util.Lang;
 
 import java.util.Map;
 
-public final class WorldBinderProfilerScreen extends Screen {
+public final class WorldBinderProfilerScreen extends net.worldbinder.ui.component.WbScreen {
     private final Screen parent;
     private int scrollOffset;
     private int maxScroll;
@@ -71,8 +71,7 @@ public final class WorldBinderProfilerScreen extends Screen {
         return before != scrollOffset || super.mouseScrolled(virtualMouseX, virtualMouseY, horizontalAmount, verticalAmount);
     }
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    @Override protected void extractFrame(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         int realWidth = width;
         int realHeight = height;
         WbLayout.UiScale uiScale = WbLayout.uiScale(realWidth, realHeight);
@@ -135,7 +134,7 @@ public final class WorldBinderProfilerScreen extends Screen {
             int timingsH = Math.max(126, top + panelH - timingsY - 44);
             drawCard(context, contentX, timingsY, contentW, timingsH, Lang.string("worldbinder.profiler.stage_timings"));
             drawTimings(context, contentX + 16, timingsY + 34, contentW - 32);
-            super.extractRenderState(context, virtualMouseX, virtualMouseY, delta);
+            super.extractFrame(context, virtualMouseX, virtualMouseY, delta);
         } finally {
             width = realWidth;
             height = realHeight;

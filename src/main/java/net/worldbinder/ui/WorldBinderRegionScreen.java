@@ -18,7 +18,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /** F7/F8 and F10 share exactly the same inclusive coordinates. Exports use committed archive block records. */
-public final class WorldBinderRegionScreen extends Screen {
+public final class WorldBinderRegionScreen extends net.worldbinder.ui.component.WbScreen {
     private final Screen parent;private final String[] values=new String[6];private final EditBox[] fields=new EditBox[6];
     private int sourceIndex=-1;private List<Path> archives=List.of();private boolean busy;
     private String status="";private long known=-1;private CaptureBounds checkedBounds;
@@ -47,8 +47,9 @@ public final class WorldBinderRegionScreen extends Screen {
         }
         var apply=WbButton.create(x,y+100,half,20,Lang.text("worldbinder.area.apply"),null,b->{try{previewCoverage(apply());}catch(RuntimeException exception){status=exception.getMessage();}});apply.active=!busy;addRenderableWidget(apply);
         var capture=WbButton.create(x+half+8,y+100,half,20,Lang.text("worldbinder.area.capture"),null,b->{try{apply();WorldBinderClient.capture().captureWorldArchive("selection");ClientCompat.setScreen(minecraft,null);}catch(RuntimeException exception){status=exception.getMessage();}});capture.active=!WorldBinderClient.capture().isCapturing()&&!busy;addRenderableWidget(capture);
-        var world=WbButton.create(x,height-54,half,20,Lang.text("worldbinder.area.world"),Lang.text("worldbinder.area.real_blocks"),b->export(false));world.active=!busy;addRenderableWidget(world);
-        var schematic=WbButton.create(x+half+8,height-54,half,20,Lang.text("worldbinder.area.schematic"),Lang.text("worldbinder.area.real_blocks"),b->export(true));schematic.active=!busy;addRenderableWidget(schematic);
+        var world=WbButton.create(x,height-54,col,20,Lang.text("worldbinder.area.world"),Lang.text("worldbinder.area.real_blocks"),b->export(Format.WORLD));world.active=!busy;addRenderableWidget(world);
+        var schematic=WbButton.create(x+col+4,height-54,col,20,Lang.text("worldbinder.area.schematic"),Lang.text("worldbinder.area.schematic.tooltip"),b->export(Format.SPONGE));schematic.active=!busy;addRenderableWidget(schematic);
+        var litematic=WbButton.create(x+2*(col+4),height-54,col,20,Lang.text("worldbinder.area.litematic"),Lang.text("worldbinder.area.litematic.tooltip"),b->export(Format.LITEMATIC));litematic.active=!busy;addRenderableWidget(litematic);
         addRenderableWidget(WbButton.create(x,height-28,w,20,Lang.text("worldbinder.gui.close"),null,b->onClose()));
     }
     private CaptureBounds apply(){
@@ -68,33 +69,35 @@ public final class WorldBinderRegionScreen extends Screen {
         if(busy)return;busy=true;status=Lang.stored("worldbinder.area.preparing");rebuild();
         source().thenApplyAsync(scene->RecordedCoverage.knownVolume(scene,bounds)).whenComplete((count,error)->minecraft.execute(()->{busy=false;if(error!=null)status=Lang.stored("worldbinder.area.failed",rootMessage(error));else{known=count;status=Lang.stored("worldbinder.area.coverage",known,bounds.volume());}rebuild();}));
     }
-    private void export(boolean schematic){
+    private enum Format{WORLD,SPONGE,LITEMATIC}
+    private void export(Format format){
         final CaptureBounds bounds;try{bounds=apply();}catch(RuntimeException exception){status=exception.getMessage();return;}
             if(busy)return;busy=true;status=Lang.stored("worldbinder.area.preparing");rebuild();
             source().thenApplyAsync(scene->{var copy=AreaExport.crop(scene,bounds);return new Preview(copy,RecordedCoverage.knownVolume(copy,bounds));}).whenComplete((preview,error)->minecraft.execute(()->{
                 busy=false;if(error!=null){status=Lang.stored("worldbinder.area.failed",rootMessage(error));rebuild();return;}
                 var scene=preview.scene();long coverage=preview.coverage();
                 ClientCompat.setScreen(minecraft,new WorldBinderExportScreen(this,scene,Lang.string("worldbinder.area.coverage",coverage,bounds.volume()),()->{
-                    if(schematic){writeSchematic(scene,bounds);return;}
+                    if(format!=Format.WORLD){writeSchematic(scene,bounds,format);return;}
                     Path target=WorldBinderPaths.newWorldFolder(scene.name,false);StorageFlow.progress().start(target);ClientCompat.setScreen(minecraft,new WorldBinderStorageProgressScreen(this));
                     StorageFlow.submit(WorldBinderClient.scenes(),scene,target,false,path->{status=Lang.stored("worldbinder.area.saved",path);},failure->{status=Lang.stored("worldbinder.area.failed",rootMessage(failure));});
                 }));
             }));
     }
-    private void writeSchematic(WorldScene scene,CaptureBounds bounds){
+    private void writeSchematic(WorldScene scene,CaptureBounds bounds,Format format){
         busy=true;status=Lang.stored("worldbinder.area.preparing");ClientCompat.setScreen(minecraft,this);
-        CompletableFuture.supplyAsync(()->{try{String file=FileNames.cleanBaseName(scene.name)+"-"+UUID.randomUUID().toString().substring(0,8)+".schem";
-            return SpongeSchematicExporter.write(scene,bounds,WorldBinderPaths.RECOVERY_ROOT.resolve("area_exports").resolve(file));
-        }catch(java.io.IOException error){throw new CompletionException(error);}}).whenComplete((result,error)->minecraft.execute(()->{busy=false;status=error==null?Lang.stored("worldbinder.area.saved",result.file()):Lang.stored("worldbinder.area.failed",rootMessage(error));rebuild();}));
+        CompletableFuture.supplyAsync(()->{try{boolean litematic=format==Format.LITEMATIC;String file=FileNames.cleanBaseName(scene.name)+"-"+UUID.randomUUID().toString().substring(0,8)+(litematic?".litematic":".schem");
+            Path target=WorldBinderPaths.RECOVERY_ROOT.resolve("area_exports").resolve(file);
+            return litematic?net.worldbinder.export.LitematicSchematicExporter.write(scene,bounds,target).file():SpongeSchematicExporter.write(scene,bounds,target).file();
+        }catch(java.io.IOException error){throw new CompletionException(error);}}).whenComplete((written,error)->minecraft.execute(()->{busy=false;status=error==null?Lang.stored("worldbinder.area.saved",written):Lang.stored("worldbinder.area.failed",rootMessage(error));rebuild();}));
     }
     private static String rootMessage(Throwable error){while(error.getCause()!=null)error=error.getCause();return String.valueOf(error.getMessage());}
-    @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partial){
+    @Override protected void extractFrame(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial){
         graphics.fill(0,0,width,height,WbTheme.BACKDROP);int w=Math.min(440,width-36),x=(width-w)/2,col=(w-8)/3;WbChrome.drawPanel(graphics,x-10,8,w+20,height-16);GuiText.drawCenteredTextWithShadow(graphics,font,title,width/2,18,WbTheme.TEXT);
         String[] labels={"X1","Y1","Z1","X2","Y2","Z2"};for(int i=0;i<6;i++)graphics.text(font,labels[i],x+(i%3)*(col+4),64+(i/3)*34,WbTheme.TEXT_SOFT,false);
         String line=status.isEmpty()?Lang.string("worldbinder.area.real_blocks"):Lang.resolve(status);
         WbText.drawClipped(graphics,font,Component.literal(line),x,164,w,WbTheme.TEXT_SOFT);
         if(checkedBounds!=null)WbText.drawClipped(graphics,font,Lang.text("worldbinder.area.size",checkedBounds.width(),checkedBounds.height(),checkedBounds.length(),checkedBounds.volume()),x,176,w,WbTheme.ACCENT);
-        super.extractRenderState(graphics,mouseX,mouseY,partial);WbTooltips.showHovered(this,graphics,font,mouseX,mouseY,mouseX,mouseY);
+        super.extractFrame(graphics,mouseX,mouseY,partial);WbTooltips.showHovered(this,graphics,font,mouseX,mouseY,mouseX,mouseY);
     }
     @Override public void onClose(){if(!busy)ClientCompat.setScreen(minecraft,parent);}
     private record Preview(WorldScene scene,long coverage){}

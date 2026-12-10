@@ -1,9 +1,20 @@
-# WorldBinder 1.7.0
+# WorldBinder 1.8.0
 
 WorldBinder is a client-side Fabric and NeoForge mod for permitted Minecraft world capture, persistent world projects, inspection and target-version vanilla world export.
 
 It is designed for players, builders, server owners, developers and preservation-focused users who want to save world data that their client has already received. Optional Movement Tools support navigation in singleplayer, local test worlds and servers that explicitly permit them. WorldBinder does not bypass server permissions or anti-cheat checks and cannot reveal hidden world data.
 
+> **1.8.0 – Minecraft 26.4, Litematica and incremental exports:**
+> - **Minecraft 26.4 on Fabric and NeoForge:** One Fabric jar runs on Minecraft 26.1 through 26.4, one NeoForge jar on 26.3 and 26.4 (NeoForge 26.4.0.5-beta or newer for 26.4). Screens, HUD, live-map textures and key input detect the running version; 26.4's virtual mouse coordinates work in every scaled WorldBinder screen.
+> - **26.4 export target** (DataVersion 5136) with the renamed chunk `status` field, so exported chunks are not regenerated. 26.4 stores one biome per block: WorldBinder captures all 4,096 biomes of each section on 26.4 and writes them as `biomes`, with the former 4×4×4 cells as `noise_biomes`. Older targets keep the 4×4×4 layout. New 26.4 content (snow and packed-ice bricks, the calcite set, brittle ice, icicles, ice crystals, chiseled soulshale, Frostbite, ice balls, the Ice Caves biome and the Flurry disc) has shape-preserving stand-ins for 26.3 and older targets.
+> - **26.3 is now a downgrade target** with exact block registry facts from the official 26.3 data report.
+> - **Litematica `.litematic`** area export next to Sponge v3: one region, received block entities, inventories and entities, and the same refusal of unreceived positions. Format version 7 for 26.x, 6 for 1.20.4 and 5 for older targets.
+> - **Incremental export:** Exporting a project again copies region files whose chunks are unchanged from its newest earlier export and writes only the changed regions. Every chunk payload and the old file itself are compared by SHA-256, so a world played in the meantime is rewritten, never copied. The earlier export stays untouched and the new one is fully validated. Can be switched off under Safety → Export.
+> - **Minecraft 1.13 light:** Chunks with replaced or filtered blocks now carry computed sky and block light instead of staying dark.
+> - **Key contexts:** WorldBinder keys are registered for the in-game context (Fabric API 0.167+ and NeoForge), so they no longer conflict with keys that only work in screens. Older Fabric API versions keep the previous registration.
+> - Game-rule category tabs fit long German and French names instead of cutting them off. Game rules were re-derived from the 26.4 server: the registered rules and their defaults are unchanged from 26.3.
+> - Minecraft 26.4 sends servers a new `minecraft:mod_list` login packet; see [Server visibility](#server-visibility).
+>
 > **1.7.0 – Keep the project, continue tomorrow:**
 > - Reopen finished archives in the matching world project. Explore new chunks or deliberately rescan known ones, including removed blocks. Related dimensions can share a project; unrelated proxy backends stay isolated. The map, committed chunks and received auxiliary data survive restarts.
 > - Review new/updated chunk counts, version impacts and your replacement blocks before saving a new revision. Failed writes leave the previous revision intact.
@@ -70,12 +81,12 @@ The reload setting offers Interactive and Vanilla modes. Interactive keeps a rea
 
 ## Supported loaders
 
-| Loader | Declared Minecraft support | 1.7.0 runtime verification | Requirements |
+| Loader | Declared Minecraft support | 1.8.0 runtime verification (packaged jar) | Requirements |
 | --- | --- | --- | --- |
-| Fabric | 26.1, 26.1.1, 26.1.2, 26.2, 26.3 | Packaged 1.7.0 artifact checks; full hash/version matrix in the evidence | Loader 0.19.5+, matching Fabric API, Java 25 |
-| NeoForge | 26.3 | 26.3 with NeoForge 26.3.0.95 | NeoForge 26.3.0.95+, Java 25 |
+| Fabric | 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4 | 26.1, 26.2, 26.3 and 26.4 with Fabric Loader 0.20.1 | Loader 0.19.5+, matching Fabric API, Java 25 |
+| NeoForge | 26.3, 26.4 | 26.3 with NeoForge 26.3.0.95, 26.4 with NeoForge 26.4.0.5-beta | NeoForge 26.3.0.95+ (26.4.0.5-beta+ on 26.4), Java 25 |
 
-Install **one** loader-specific jar. Fabric requires the Fabric API matching Minecraft (for example 0.145.1+26.1 or 0.160.7+26.3); Mod Menu is optional. NeoForge does not require Fabric API or Mod Menu. Forge and Quilt are not declared supported. All five listed Fabric versions loaded the same final 1.7.0 jar; the validation record describes the tested flows and remaining limits.
+Install **one** loader-specific jar. Fabric requires the Fabric API matching Minecraft (for example 0.145.1+26.1, 0.160.7+26.3 or 0.169.2+26.4); Mod Menu is optional. NeoForge does not require Fabric API or Mod Menu. Forge and Quilt are not declared supported. The [1.8.0 verification](docs/1.8.0-validation.md) lists the tested flows, the release-jar hashes and the remaining limits. NeoForge for 26.4 is still a beta from the NeoForge team.
 
 Loader support is separate from support for additional mod content. Unknown mod registries, plugin data, server-only logic and pack-dependent content still require target-game review; NeoForge support does not turn a vanilla export into a full modpack backup.
 
@@ -160,7 +171,7 @@ Every tool also has an optional **toggle key** (unbound by default) and there is
 
 Enable Fly in Settings, then double-tap Jump to enter or leave flight. Hold Jump to rise, Sneak to descend and Sprint for faster horizontal flight. Landing ends flight. Fly takes priority over other movement helpers without granting or changing creative abilities; native creative flight stays untouched. Spider requires actual wall contact and suppresses ground jumps; Step suppresses Auto Jump, which requires a real obstacle and clearance above it. Glide only limits descent; Air Control only changes steering. Jesus uses per-query collision shapes at the actual source/flowing water height, releases on Sneak and leaves underwater movement to vanilla/Water Speed. Input-driven helpers ignore open menus. These tools are separate from capture processing. On remote servers, server rules and movement validation remain authoritative; No Fall is not a remote-server damage bypass. Only enable tools where explicitly allowed.
 
-The same jar runs on Minecraft 26.1-26.3. Minecraft 26.1, 26.1.1, 26.1.2, 26.2 and 26.3 are explicit export targets with their own DataVersions, alongside older export targets. Available gamerules follow the selected export target; 26.x exports translate legacy gamerule names to the modern registry keys.
+The same jar runs on Minecraft 26.1-26.4. Minecraft 26.1, 26.1.1, 26.1.2, 26.2, 26.3 and 26.4 are explicit export targets with their own DataVersions, alongside older export targets. Available gamerules follow the selected export target; 26.x exports translate legacy gamerule names to the modern registry keys.
 
 ## Default keybinds
 
@@ -278,6 +289,14 @@ Use WorldBinder only on worlds, servers, maps, builds and resource packs that yo
 
 You are responsible for how exported data is used. WorldBinder does not grant rights to copy, redistribute or publish content owned by other people, servers or projects.
 
+## Server visibility
+
+Servers can tell that you use a modified client. Every Fabric or NeoForge client reports its client brand (for example `fabric`) when it joins; this has always been the case.
+
+Minecraft 26.4 adds a `minecraft:mod_list` packet that the client sends while logging in. Vanilla sends it empty. With Fabric Loader 0.20.1 and Fabric API 0.169.2+26.4, and with NeoForge 26.4.0.5-beta (checked for 1.8.0), the list is still empty, so WorldBinder is not named in it. NeoForge's own channel negotiation is unchanged and has always told NeoForge servers which network channels a client supports. WorldBinder does not add itself to the list, and it does not hide, remove or fake the brand or the list either. If a loader or another mod fills the list in the future, servers can see the installed mods, WorldBinder included. A vanilla server only writes the received list to its debug information.
+
+Assume that a server can find out that you capture its world. Follow the server's rules and ask for permission first.
+
 ## Feedback and bug reports
 
 WorldBinder is actively being improved.
@@ -309,21 +328,23 @@ Helpful reports include:
 
 ## Build from source
 
-Build with JDK 25. Common code lives in `src/main/`; `src/fabric/` and `neoforge/src/main/` contain the loader adapters. Both build against Minecraft 26.3. Fabric compatibility checks load the packaged jar on earlier releases.
+Build with JDK 25. Common code lives in `src/main/`; `src/fabric/` and `neoforge/src/main/` contain the loader adapters. Both loaders build against Minecraft 26.4; `./gradlew :neoforge:compileJava -PneoforgeVersion=26.3.0.95` additionally compiles the shared code and the NeoForge adapter against 26.3. The shared code reaches the few version-specific APIs (GUI render signatures, dynamic textures, key events) through `net.worldbinder.compat`. Fabric compatibility checks load the packaged jar on earlier releases.
 
 ```bash
 ./gradlew build regressionTest
 # Individual artifacts: ./gradlew buildFabric   /   ./gradlew buildNeoForge
 ```
 
-Separate loader artifacts: `build/libs/worldbinder-1.7.0+mc26.1-26.3-fabric.jar` for Fabric and `neoforge/build/libs/worldbinder-1.7.0+mc26.3-neoforge.jar` for NeoForge. Install the matching loader's JAR. Gradle includes the loader in each filename, including the source archives. Test harnesses are separate source sets and are not included in these jars. See [CONTRIBUTING.md](CONTRIBUTING.md) for actual Minecraft test tasks.
+Separate loader artifacts: `build/libs/worldbinder-1.8.0+mc26.1-26.4-fabric.jar` for Fabric and `neoforge/build/libs/worldbinder-1.8.0+mc26.3-26.4-neoforge.jar` for NeoForge. Install the matching loader's JAR. Gradle includes the loader in each filename, including the source archives. Test harnesses are separate source sets and are not included in these jars. See [CONTRIBUTING.md](CONTRIBUTING.md) for actual Minecraft test tasks.
 
 For a clean package build without running tests or verification tasks, use `gradlew :clean :neoforge:clean :assemble :neoforge:assemble --no-parallel`. Development run directories and QA evidence may live below `build/`; preserve needed worlds and evidence before cleaning them.
 
 ## Status
 
-WorldBinder 1.7.0 adds persistent projects and a separate NeoForge build. The [changelog](CHANGELOG.md) lists changes since 1.6.3, while [verification results](docs/1.7.0-validation.md) distinguish builds, automated checks, actual Minecraft execution and known limits. The [source layout](docs/source-layout.md) explains the build and test inputs included in this repository.
+WorldBinder 1.8.0 brings Minecraft 26.4 to Fabric and NeoForge while keeping one jar per loader for the older releases. The [changelog](CHANGELOG.md) lists changes since 1.7.0, and the [1.8.0 verification](docs/1.8.0-validation.md) lists the release-jar hashes, the packaged-jar runs on Minecraft 26.1–26.4 and NeoForge 26.3/26.4, and the checks not performed.
 
-Real BungeeCord, Waterfall, server-side ViaVersion and client-side ViaFabric/ViaFabricPlus runs pass within the documented version scope. Both loaders were checked with End portal round trips and a custom dimension using a received vanilla type. Minecraft 1.13 cannot retain map locks and may leave changed chunks dark instead of recalculating lighting; the export review reports both limits. Nonstandard Void/Flat generation in recorded Nether/End dimensions can produce Minecraft's experimental-settings warning. See the verification matrix for precise tested artifacts and limits.
+WorldBinder 1.7.0 added persistent projects and a separate NeoForge build; its [verification results](docs/1.7.0-validation.md) remain available. The [source layout](docs/source-layout.md) explains the build and test inputs included in this repository.
+
+Real BungeeCord, Waterfall, server-side ViaVersion and client-side ViaFabric/ViaFabricPlus runs pass within the documented version scope. Both loaders were checked with End portal round trips and a custom dimension using a received vanilla type. Minecraft 1.13 cannot retain map locks, and the export review reports this. Since 1.8.0, 1.13 chunks with replaced or filtered blocks carry computed sky and block light instead of staying dark. Nonstandard Void/Flat generation in recorded Nether/End dimensions can produce Minecraft's experimental-settings warning. See the verification matrix for precise tested artifacts and limits.
 
 The project will continue to improve capture accuracy, target-version compatibility, entity handling, recovery behavior, performance and overall usability based on real feedback.

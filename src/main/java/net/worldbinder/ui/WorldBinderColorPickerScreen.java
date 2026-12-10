@@ -15,7 +15,7 @@ import net.worldbinder.util.GuiText;
 import java.util.Locale;
 import java.util.function.IntConsumer;
 
-public final class WorldBinderColorPickerScreen extends Screen {
+public final class WorldBinderColorPickerScreen extends net.worldbinder.ui.component.WbScreen {
     private static final int PANEL_WIDTH = 400;
     private static final int PANEL_HEIGHT = 270;
 
@@ -140,8 +140,7 @@ public final class WorldBinderColorPickerScreen extends Screen {
         updateHexField();
     }
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    @Override protected void extractFrame(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         WbChrome.drawBackdrop(context, width, height);
         int panelX = panelX();
         int panelY = panelY();
@@ -168,7 +167,7 @@ public final class WorldBinderColorPickerScreen extends Screen {
             );
         }
 
-        super.extractRenderState(context, mouseX, mouseY, delta);
+        super.extractFrame(context, mouseX, mouseY, delta);
         WbTooltips.showHovered(this, context, font, mouseX, mouseY, mouseX, mouseY);
     }
 

@@ -90,7 +90,7 @@ public final class WbTooltips {
         AbstractWidget focusedWidget = null;
         for (int i = children.size() - 1; i >= 0; i--) {
             GuiEventListener child = children.get(i);
-            if (!(child instanceof AbstractWidget widget) || !widget.visible) {
+            if (!(child instanceof AbstractWidget widget) || !net.worldbinder.compat.UiCompat.visible(widget)) {
                 continue;
             }
             Component tooltip = TOOLTIP_BY_WIDGET.get(widget);

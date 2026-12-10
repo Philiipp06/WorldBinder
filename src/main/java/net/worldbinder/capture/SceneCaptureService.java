@@ -704,7 +704,7 @@ public final class SceneCaptureService extends CaptureChunkPipeline {
         ChunkSnapshot snapshot = liveChunkSnapshots.compute(key, (ignored,current) -> detachedMetadataSnapshot(current,activeScene.chunkSnapshots.get((pos.getX()>>4)+","+(pos.getZ()>>4)),pos.getX()>>4,pos.getZ()>>4));
         snapshot.markScanned(true, true);
         try {
-            CompoundTag nbt = blockEntity.saveWithFullMetadata(client.level.registryAccess());
+            CompoundTag nbt = net.worldbinder.compat.NbtCompat.saveWithFullMetadata(blockEntity, client.level.registryAccess());
             String stateString = BlockStateStrings.toCommandString(client.level.getBlockState(pos));
             appendBlockRecord(pos, new BlockRecord(
                     pos.getX() - activeOrigin.getX(),

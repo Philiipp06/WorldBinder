@@ -148,7 +148,7 @@ public final class WbButton {
         return label.substring(0, Math.max(1, maxChars - 3)).stripTrailing() + "...";
     }
 
-    private static final class StyledButton extends Button {
+    private static final class StyledButton extends net.worldbinder.ui.component.WbButtonBase {
         private Style style = Style.DEFAULT;
         private int accent = WbTheme.ACCENT;
         private boolean selected;
@@ -187,8 +187,8 @@ public final class WbButton {
         }
 
         @Override
-        protected void extractContents(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-            boolean highlighted = isHoveredOrFocused() && active;
+        protected void extractButton(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+            boolean highlighted = highlighted() && active;
             if (isHovered() && active && !wasHovered) {
                 WbSounds.hover();
             }

@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Exact target facts from Mojang's --reports output. No nearest-version registry guesses. */
 public final class TargetBlockRegistry {
-    private static final Set<Integer> VERSIONS=Set.of(1631,2586,3700);
+    private static final Set<Integer> VERSIONS=Set.of(1631,2586,3700,5023);
     private static final Map<Integer,Map<String,Definition>> CACHE=new java.util.concurrent.ConcurrentHashMap<>();
     private static final class Definition {Map<String,List<String>> properties;Map<String,String> defaults;}
     private record Parsed(String id,Map<String,String> properties){}

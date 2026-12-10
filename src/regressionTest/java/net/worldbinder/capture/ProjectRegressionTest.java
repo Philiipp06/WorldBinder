@@ -39,7 +39,7 @@ public final class ProjectRegressionTest {
         recoveryOwnership();
         selectionBoundsAndCoverage();
         scannerQueue();overlayStates();filtersAndSchematics();languageFindings();localizedExportDetails();readbackExclusions();
-        mapsAndLegacy(); chunkReplacement(); multiRangeUpdate(); arrayCompatibility(); compatibilityPreview(); strictReplacements(); markerAngles(); generationOptions(); packProvenance(); cacheFailure(); missingCaches(); exportRoundTrips(); playerOptIn(); serverLists(); containerStates(); gameRuleCatalog(); changedLighting(); changedPlayerFiles(); failedSave(); corruptExport(); storageProgress();
+        mapsAndLegacy(); chunkReplacement(); multiRangeUpdate(); arrayCompatibility(); compatibilityPreview(); strictReplacements(); markerAngles(); generationOptions(); packProvenance(); cacheFailure(); missingCaches(); exportRoundTrips(); perBlockBiomes(); incrementalExport(); legacyLight(); playerOptIn(); serverLists(); containerStates(); gameRuleCatalog(); changedLighting(); changedPlayerFiles(); failedSave(); corruptExport(); storageProgress();
         Files.writeString(root.resolve("RESULT.txt"), "PASS " + assertions + " assertions; file/data regression only. No in-game acceptance.\n");
         System.out.println("WORLDBINDER_REGRESSION_PASS " + assertions + " assertions; evidence: " + root);
     }
@@ -222,6 +222,17 @@ public final class ProjectRegressionTest {
         check(grid.length==27&&grid[0]==palette.getInt("minecraft:stone").orElseThrow()&&grid[9]==0&&grid[18]==palette.getInt("minecraft:gold_block").orElseThrow(),"Schematic X/Z/Y indices preserve bottom blocks, received air and blocks above them");
         var blockEntities=blocks.getList("BlockEntities").orElseThrow();check(blockEntities.size()==2&&blockEntities.getCompound(0).orElseThrow().getIntArray("Pos").orElseThrow()[1]==0,"Schematic block entities have relative positions and received inventories");
         check(nbt.getList("Entities").orElseThrow().size()==1&&WorldBinder.GSON.toJson(source).equals(before),"Schematic contains only in-bounds entities and never mutates the original capture");
+        Path litematic=root.resolve("received-area.litematic");var lite=net.worldbinder.export.LitematicSchematicExporter.write(source,bounds,litematic);
+        var liteRoot=NbtIo.readCompressed(litematic,NbtAccounter.unlimitedHeap());var regions=liteRoot.getCompound("Regions").orElseThrow();var region=regions.getCompound(regions.keySet().iterator().next()).orElseThrow();
+        int liteVersion=liteRoot.getInt("Version").orElse(-1);check(liteVersion>=5&&liteVersion<=7&&liteVersion==net.worldbinder.export.LitematicSchematicExporter.formatVersion(liteRoot.getInt("MinecraftDataVersion").orElse(0))&&regions.size()==1&&region.getCompound("Size").orElseThrow().getInt("x").orElse(0)==3&&lite.blocks()==27,"Litematica root, format version, single region and size read back");
+        var litePalette=region.getList("BlockStatePalette").orElseThrow();int bits=net.worldbinder.export.LitematicSchematicExporter.bitsFor(litePalette.size());long[] packed=region.getLongArray("BlockStates").orElseThrow();
+        java.util.function.IntFunction<String> liteState=i->litePalette.getCompound(net.worldbinder.export.LitematicSchematicExporter.unpack(packed,bits,i)).orElseThrow().getString("Name").orElseThrow();
+        check(packed.length==(27*bits+63)/64&&liteState.apply(0).equals("minecraft:stone")&&liteState.apply(9).equals("minecraft:air")&&liteState.apply(18).equals("minecraft:gold_block")&&litePalette.getCompound(0).orElseThrow().getString("Name").orElse("").equals("minecraft:air"),"Litematica packed Y/Z/X states preserve bottom blocks, received air and blocks above them");
+        var liteTiles=region.getList("TileEntities").orElseThrow();check(liteTiles.size()==2&&liteTiles.getCompound(0).orElseThrow().getInt("y").orElse(-1)==0&&liteTiles.getCompound(0).orElseThrow().getString("id").isPresent(),"Litematica block entities have relative x/y/z, an id and received inventories");
+        check(region.getList("Entities").orElseThrow().size()==1&&!region.getList("Entities").orElseThrow().getCompound(0).orElseThrow().contains("UUID")&&Files.exists(root.resolve("received-area.litematic.txt")),"Litematica contains only in-bounds entities without UUIDs plus its report");
+        int[] randomIds=new java.util.Random(7).ints(1000,0,37).toArray();long[] randomPacked=net.worldbinder.export.LitematicSchematicExporter.pack(randomIds,6);boolean roundTrip=true;for(int i=0;i<randomIds.length;i++)roundTrip&=net.worldbinder.export.LitematicSchematicExporter.unpack(randomPacked,6,i)==randomIds[i];
+        check(roundTrip&&net.worldbinder.export.LitematicSchematicExporter.bitsFor(1)==2&&net.worldbinder.export.LitematicSchematicExporter.bitsFor(5)==3&&net.worldbinder.export.LitematicSchematicExporter.formatVersion(5136)==7&&net.worldbinder.export.LitematicSchematicExporter.formatVersion(3700)==6&&net.worldbinder.export.LitematicSchematicExporter.formatVersion(1631)==5,"Litematica bit packing spans longs and picks the target's format version");
+        rejected=false;try{net.worldbinder.export.LitematicSchematicExporter.write(source,bounds,litematic);}catch(java.io.IOException expected){rejected=true;}check(rejected,"An existing .litematic is never overwritten");
         byte[] saved=Files.readAllBytes(schematic);source.chunkSnapshots.clear();rejected=false;
         try{net.worldbinder.export.SpongeSchematicExporter.write(source,bounds,schematic);}catch(java.io.IOException expected){rejected=true;}
         check(rejected&&Arrays.equals(saved,Files.readAllBytes(schematic)),"Unknown selection cannot silently become air or replace a complete schematic");
@@ -400,8 +411,87 @@ public final class ProjectRegressionTest {
         check(library.read(folder.resolve("worldbinder/worldbinder_archive.json")).resourcePackSource!=null,"Direct nested archive path resolves its portable pack");
     }
 
+    private static void incrementalExport() throws Exception {
+        WorldScene scene=fixture();scene.targetMinecraftVersion="26.4";
+        Path first=library.saveWorldFolder(scene,root.resolve("incremental").resolve("world"));
+        var firstIndex=net.worldbinder.export.common.IncrementalChunkIndex.read(first);
+        check(firstIndex!=null&&Files.isRegularFile(first.resolve("region/r.0.0.mca")),"A world export records its chunk index");
+        Path second=library.saveWorldFolder(scene,root.resolve("incremental").resolve("world"));
+        check(!second.equals(first)&&Arrays.equals(Files.readAllBytes(first.resolve("region/r.0.0.mca")),Files.readAllBytes(second.resolve("region/r.0.0.mca")))
+                &&scene.storageNotes.stream().anyMatch(note->note.contains("worldbinder.export.incremental_note"))&&ExportValidator.validate(library.read(second),second).filesValid,"Unchanged re-export copies the region byte for byte and still validates");
+        Path direct=root.resolve("incremental-direct");var unchanged=net.worldbinder.export.VanillaWorldExporter.export(scene,direct,null,first);
+        check(unchanged.reusedRegions()>0&&unchanged.writtenRegions()==0,"Unchanged payloads reuse every region file");
+        WorldScene changed=fixture();changed.projectId=scene.projectId;changed.targetMinecraftVersion="26.4";changed.blocks.add(new BlockRecord(5,65,5,"minecraft:gold_block",false,null));
+        var rewritten=net.worldbinder.export.VanillaWorldExporter.export(changed,root.resolve("incremental-changed"),null,first);
+        check(rewritten.writtenRegions()>0&&!Arrays.equals(Files.readAllBytes(first.resolve("region/r.0.0.mca")),Files.readAllBytes(root.resolve("incremental-changed/region/r.0.0.mca"))),"A changed chunk rewrites its region file");
+        Path played=first.resolve("region/r.0.0.mca");byte[] original=Files.readAllBytes(played);byte[] tampered=original.clone();tampered[tampered.length-1]^=1;Files.write(played,tampered);
+        var afterPlay=net.worldbinder.export.VanillaWorldExporter.export(scene,root.resolve("incremental-played"),null,first);
+        check(afterPlay.writtenRegions()>0&&!Arrays.equals(tampered,Files.readAllBytes(root.resolve("incremental-played/region/r.0.0.mca"))),"A region file changed after export (for example by playing) is written again, never copied");
+        Files.write(played,original);
+        WorldScene other=fixture();other.targetMinecraftVersion="26.4";
+        check(net.worldbinder.export.VanillaWorldExporter.export(other,root.resolve("incremental-other"),null,first).reusedRegions()==0,"Another project never reuses foreign region files");
+        WorldScene older=fixture();older.projectId=scene.projectId;older.targetMinecraftVersion="26.3";
+        check(net.worldbinder.export.VanillaWorldExporter.export(older,root.resolve("incremental-older"),null,first).reusedRegions()==0,"Another target version never reuses region files");
+    }
+
+    private static void legacyLight() throws Exception {
+        WorldScene scene=fixture();scene.targetMinecraftVersion="1.13.2";
+        // Deepslate has no 1.13 block, so its stand-in invalidates the light of this chunk.
+        for(int x=4;x<=6;x++)for(int z=4;z<=6;z++)scene.blocks.add(new BlockRecord(x,70,z,"minecraft:deepslate[axis=y]",false,null));
+        scene.blocks.add(new BlockRecord(10,65,10,"minecraft:torch",false,null));
+        Path folder=library.saveWorldFolder(scene,root.resolve("legacy-light"));
+        CompoundTag level;
+        try(var region=new net.minecraft.world.level.chunk.storage.RegionFile(new net.minecraft.world.level.chunk.storage.RegionStorageInfo("qa",net.minecraft.world.level.Level.OVERWORLD,"chunk"),folder.resolve("region/r.0.0.mca"),folder.resolve("region"),false);
+            var input=region.getChunkDataInputStream(new net.minecraft.world.level.ChunkPos(0,0))){level=NbtIo.read(input).getCompound("Level").orElseThrow();}
+        CompoundTag section=null;for(var tag:level.getList("Sections").orElseThrow())if(tag instanceof CompoundTag s&&s.getByte("Y").orElse((byte)-1)==4)section=s;
+        check(section!=null&&level.getBoolean("LightPopulated").orElse(false),"1.13 chunk with replaced blocks stores computed light");
+        byte[] sky=section.getByteArray("SkyLight").orElseThrow(),blockLight=section.getByteArray("BlockLight").orElseThrow();
+        java.util.function.BiFunction<byte[],int[],Integer> at=(array,p)->{int i=(p[1]&15)*256+p[2]*16+p[0];return (array[i>>1]>>((i&1)<<2))&15;};
+        int open=at.apply(sky,new int[]{12,72,12}),shaded=at.apply(sky,new int[]{5,69,5}),torch=at.apply(blockLight,new int[]{10,65,10}),nearTorch=at.apply(blockLight,new int[]{11,65,10});
+        check(open==15&&shaded>0&&shaded<15&&torch==14&&nearTorch==13,"1.13 light: open sky 15, shade below the replaced roof, torch light spreads (sky "+open+"/"+shaded+", block "+torch+"/"+nearTorch+")");
+        check(ExportValidator.validate(library.read(folder),folder).filesValid,"1.13 export with computed light passes read-back validation");
+    }
+
+    /** 26.4 sections store one biome per block in "biomes" and the 4×4×4 cells in "noise_biomes"; earlier targets keep 4×4×4. */
+    private static void perBlockBiomes() throws Exception {
+        String[] names={"minecraft:plains","minecraft:forest","minecraft:taiga"};
+        String[] fine=new String[4096];
+        for(int i=0;i<4096;i++)fine[i]=names[((i&15)+(i>>8)+((i>>4)&15))%3];
+        var probe=new ChunkSectionData();probe.setFineBiomes(fine);
+        check(probe.hasFineBiomes()&&probe.fineBiomes.length==4096&&probe.biomeAt(1,0,0).equals(names[1])&&probe.biomes[0].equals(fine[(2<<8)|(2<<4)|2]),"Per-block biomes pack compactly and derive cell centres");
+        for(String version:List.of("26.4","26.3")){
+            WorldScene scene=fixture();scene.targetMinecraftVersion=version;
+            ChunkSnapshot snap=scene.chunkSnapshots.values().iterator().next();
+            int sectionY=snap.sections.keySet().iterator().next();snap.sections.get(sectionY).setFineBiomes(fine);
+            Path folder=library.saveWorldFolder(scene,root.resolve("fine-biomes-"+version));
+            CompoundTag chunk;
+            try(var region=new net.minecraft.world.level.chunk.storage.RegionFile(new net.minecraft.world.level.chunk.storage.RegionStorageInfo("qa",net.minecraft.world.level.Level.OVERWORLD,"chunk"),folder.resolve("region/r.0.0.mca"),folder.resolve("region"),false);
+                var input=region.getChunkDataInputStream(new net.minecraft.world.level.ChunkPos(snap.chunkX,snap.chunkZ))){chunk=NbtIo.read(input);}
+            CompoundTag section=null;for(var tag:chunk.getList("sections").orElseThrow())if(tag instanceof CompoundTag s&&s.getByte("Y").orElse((byte)-99)==sectionY)section=s;
+            check(section!=null,"Exported section with per-block biomes exists "+version);
+            CompoundTag biomes=section.getCompound("biomes").orElseThrow();
+            int paletteSize=biomes.getList("palette").orElseThrow().size(),bits=32-Integer.numberOfLeadingZeros(paletteSize-1);
+            long[] data=biomes.getLongArray("data").orElseThrow();
+            if(version.equals("26.4")){
+                // Minecraft 26.4 rejects a biome container whose long array does not hold exactly 16×16×16 entries.
+                check(paletteSize==3&&data.length==(4096+64/bits-1)/(64/bits),"26.4 biomes hold 4096 per-block entries ("+data.length+" longs)");
+                int[] values=net.worldbinder.validation.RegionReadback.unpack(data,4096,bits,false);var palette=biomes.getList("palette").orElseThrow();
+                boolean same=true;for(int i=0;i<4096;i++)same&=palette.get(values[i]).asString().orElse("").equals(fine[i]);
+                check(same,"26.4 per-block biomes match the captured blocks");
+                CompoundTag cells=section.getCompound("noise_biomes").orElseThrow();int cellBits=Math.max(1,32-Integer.numberOfLeadingZeros(cells.getList("palette").orElseThrow().size()-1));
+                check(!cells.contains("data")||cells.getLongArray("data").orElseThrow().length==(64+64/cellBits-1)/(64/cellBits),"26.4 noise_biomes keep 4×4×4 cells");
+            }else{
+                check(!section.contains("noise_biomes")&&data.length==(64+64/bits-1)/(64/bits),"26.3 biomes keep 4×4×4 cells");
+            }
+            WorldScene reloaded=library.read(folder);
+            var back=reloaded.chunkSnapshots.values().iterator().next().sections.get(sectionY);
+            check(back.hasFineBiomes()&&back.biomeAt(7,9,3).equals(fine[(9<<8)|(3<<4)|7]),"Per-block biomes survive the archive "+version);
+            check(ExportValidator.validate(reloaded,folder).filesValid,"Per-block biome export passes read-back validation "+version);
+        }
+    }
+
     private static void exportRoundTrips() throws Exception {
-        for(String version:List.of("26.3","26.2","26.1.2","26.1.1","26.1","1.20.4","1.16.5","1.13.2")) {
+        for(String version:List.of("26.4","26.3","26.2","26.1.2","26.1.1","26.1","1.20.4","1.16.5","1.13.2")) {
             WorldScene scene=fixture(); scene.targetMinecraftVersion=version;
             Path folder=library.saveWorldFolder(scene,root.resolve("export-"+version));
             WorldScene reloaded=library.read(folder);
@@ -532,7 +622,9 @@ public final class ProjectRegressionTest {
                 var root=regions.get(ProjectData.chunkKey(x,0));var chunk=root.getCompound("Level").orElse(root);
                 check(!chunk.getBoolean("isLightOn").orElse(true)&&chunk.getList(target.equals("1.13.2")?"Sections":"sections").orElseThrow().stream()
                         .allMatch(t->t instanceof CompoundTag section&&(target.equals("1.13.2")
-                                ?Arrays.equals(new byte[2048],section.getByteArray("BlockLight").orElse(null))&&Arrays.equals(new byte[2048],section.getByteArray("SkyLight").orElse(null))
+                                ?chunk.getBoolean("LightPopulated").orElse(false)&&section.getByteArray("SkyLight").orElseThrow().length==2048
+                                        &&!Arrays.equals(scene.chunkSnapshots.get("0,0").sections.get(4).skyLight,section.getByteArray("SkyLight").orElseThrow())
+                                        &&!Arrays.equals(scene.chunkSnapshots.get("0,0").sections.get(4).blockLight,section.getByteArray("BlockLight").orElseThrow())
                                 :!section.contains("BlockLight")&&!section.contains("SkyLight"))),"No stale light in affected chunk "+x);
             }
             var distant=regions.get(ProjectData.chunkKey(3,0));check(distant.getCompound("Level").orElse(distant).getBoolean("isLightOn").orElse(false),"Unchanged distant chunk retains trusted light");

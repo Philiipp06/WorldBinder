@@ -10,7 +10,7 @@ import net.worldbinder.ui.component.*;
 import net.worldbinder.util.*;
 
 /** Export submenu for the optional server-download lists: player list (CSV) and dimension tree (TXT). */
-public final class WorldBinderExportExtrasScreen extends Screen {
+public final class WorldBinderExportExtrasScreen extends net.worldbinder.ui.component.WbScreen {
     private final Screen parent;
     private final WorldScene scene;
     private final Runnable changed;
@@ -65,8 +65,7 @@ public final class WorldBinderExportExtrasScreen extends Screen {
         init();
     }
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
+    @Override protected void extractFrame(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
         graphics.fill(0, 0, width, height, WbTheme.BACKDROP);
         int w = panelWidth(), x = (width - w) / 2;
         WbChrome.drawPanel(graphics, x - 10, 8, w + 20, height - 16);
@@ -75,7 +74,7 @@ public final class WorldBinderExportExtrasScreen extends Screen {
         WbText.drawClipped(graphics, font, Lang.text("worldbinder.export.extras.dimensions.file"), x, 146, w, WbTheme.TEXT_SOFT);
         WbText.drawClipped(graphics, font, Lang.text("worldbinder.export.extras.privacy"), x, 170, w, WbTheme.WARN);
         WbText.drawClipped(graphics, font, Lang.text("worldbinder.export.extras.location"), x, 184, w, WbTheme.TEXT_SOFT);
-        super.extractRenderState(graphics, mouseX, mouseY, partial);
+        super.extractFrame(graphics, mouseX, mouseY, partial);
     }
 
     @Override

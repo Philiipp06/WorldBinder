@@ -13,7 +13,7 @@ import net.worldbinder.ui.component.WbTooltips;
 import net.worldbinder.util.Lang;
 import net.worldbinder.capture.SceneCaptureService;
 
-public final class WorldBinderFinishScreen extends Screen {
+public final class WorldBinderFinishScreen extends net.worldbinder.ui.component.WbScreen {
     private final Screen parent;
     private final SceneCaptureService capture;
 
@@ -63,8 +63,7 @@ public final class WorldBinderFinishScreen extends Screen {
         }));
     }
 
-    @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    @Override protected void extractFrame(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         int realWidth = width;
         int realHeight = height;
         WbLayout.UiScale uiScale = WbLayout.uiScale(realWidth, realHeight);
@@ -87,7 +86,7 @@ public final class WorldBinderFinishScreen extends Screen {
         WbText.drawClipped(context, font, Component.translatable("worldbinder.finish.message"), left + 28, top + 48, w - 56, WbTheme.TEXT_SOFT);
         WbText.drawClipped(context, font, Lang.text("worldbinder.finish.queue_chunks", capture.queuedChunkCount()), left + 28, top + 72, w - 56, WbTheme.TEXT_MUTED);
         WbText.drawClipped(context, font, Lang.text("worldbinder.finish.estimate", capture.estimatedFinishText()), left + 28, top + 90, w - 56, WbTheme.TEXT_MUTED);
-        super.extractRenderState(context, virtualMouseX, virtualMouseY, delta);
+        super.extractFrame(context, virtualMouseX, virtualMouseY, delta);
         } finally {
             width = realWidth;
             height = realHeight;

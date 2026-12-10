@@ -12,7 +12,7 @@ import net.worldbinder.ui.component.*;
 import net.worldbinder.util.*;
 
 /** Input policies are explicit, project-owned and independent of the export view. */
-public final class WorldBinderCaptureSettingsScreen extends Screen {
+public final class WorldBinderCaptureSettingsScreen extends net.worldbinder.ui.component.WbScreen {
     private final Screen parent;
     private final WorldScene source;
     private final CaptureSettings draft;
@@ -60,7 +60,7 @@ public final class WorldBinderCaptureSettingsScreen extends Screen {
             WorldBinder.config().save();onClose();
         }catch(IllegalArgumentException exception){error=net.worldbinder.validation.Finding.detail(exception).toString();}
     }
-    @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float partial){
+    @Override protected void extractFrame(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial){
         int realWidth=width,realHeight=height;var scale=WbLayout.uiScale(width,height);int mx=scale.toVirtualX(mouseX),my=scale.toVirtualY(mouseY);
         graphics.fill(0,0,width,height,WbTheme.BACKDROP);graphics.pose().pushMatrix();graphics.pose().translate(scale.offsetX(),scale.offsetY());graphics.pose().scale(scale.scale(),scale.scale());width=scale.virtualWidth();height=scale.virtualHeight();
         try{int w=Math.min(500,width-28),x=(width-w)/2;
@@ -68,7 +68,7 @@ public final class WorldBinderCaptureSettingsScreen extends Screen {
         WbText.drawClipped(graphics,font,Lang.text("worldbinder.capture_profile.retained"),x,31,w,WbTheme.TEXT_MUTED);
         WbText.drawClipped(graphics,font,Lang.text("worldbinder.filters.entity_ids"),x,115,w,WbTheme.TEXT_SOFT);
         if(!error.isEmpty())WbText.drawClipped(graphics,font,error,x,227,w,WbTheme.ERROR);
-        super.extractRenderState(graphics,mx,my,partial);
+        super.extractFrame(graphics,mx,my,partial);
         }finally{width=realWidth;height=realHeight;graphics.pose().popMatrix();}
         WbTooltips.showHovered(this,graphics,font,mx,my,mouseX,mouseY);
     }

@@ -25,7 +25,8 @@
     "ClientPlayInteractionManagerMixin",
     "ClientPlayNetworkHandlerMixin",
     "EntityMixin",
-    "ConnectionMixin"
+    "ConnectionMixin",
+    "GuiGraphicsExtractorAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

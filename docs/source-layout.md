@@ -1,11 +1,11 @@
 # Source layout and build inputs
 
-This repository contains the complete WorldBinder 1.7.0 source for Fabric and NeoForge, plus the source tests needed to maintain it.
+This repository contains the complete WorldBinder 1.8.0 source for Fabric and NeoForge, plus the source tests needed to maintain it.
 
 - `src/main/`: shared capture, project storage, export, UI, rendering, movement and required resources.
 - `src/fabric/` and `neoforge/src/main/`: loader adapters and metadata.
 - `src/clientTest/`, `src/sharedTest/`, `src/regressionTest/` and `neoforge/src/runtimeTest/`: isolated test source sets. They are excluded from production JARs.
-- `scripts/qa/`: language checks and reproducible local client/server/replay/import helpers with pinned download inventories. External Minecraft/mod/server binaries are not bundled.
+- `scripts/qa/`: language checks, the `LinkCheck.java` compatibility check for packaged jars, and reproducible local client/server/replay/import helpers with pinned download inventories. External Minecraft/mod/server binaries are not bundled.
 - `gradle/`, `gradlew`, `gradlew.bat`, `build.gradle.kts`, `neoforge/build.gradle.kts`, `settings.gradle.kts` and `gradle.properties`: required build inputs. The Gradle wrapper JAR is intentional.
 - `src/main/resources/data/worldbinder/target-registry/`: required target registry facts and provenance, not disposable build output.
 - `src/main/resources/data/worldbinder/gamerules/`: game-rule facts per Minecraft version, generated from the client jars by `scripts/qa/generate-gamerule-facts.mjs`; required at runtime.
@@ -19,4 +19,4 @@ Use Java 25 and Node.js. Build and verify from this root:
 ./gradlew :build :neoforge:build :regressionTest :compileClientTestJava :neoforge:compileRuntimeTestJava --no-parallel
 ```
 
-Production output: `build/libs/worldbinder-1.7.0+mc26.1-26.3-fabric.jar` and `neoforge/build/libs/worldbinder-1.7.0+mc26.3-neoforge.jar`. See [CONTRIBUTING.md](../CONTRIBUTING.md) for optional native tests and [verification](1.7.0-validation.md) for the distinction between source builds, data checks and completed gameplay acceptance.
+Production output: `build/libs/worldbinder-1.8.0+mc26.1-26.4-fabric.jar` and `neoforge/build/libs/worldbinder-1.8.0+mc26.3-26.4-neoforge.jar`. See [CONTRIBUTING.md](../CONTRIBUTING.md) for optional native tests and [1.8.0 verification](1.8.0-validation.md) for the distinction between source builds, data checks and completed gameplay acceptance.

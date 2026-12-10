@@ -25,7 +25,7 @@ final class ExpansionUiChecks {
     private final java.nio.file.Path sourceArchive;private final byte[] originalArchive;private java.util.Set<java.nio.file.Path> schematics;
     ExpansionUiChecks(WorldScene scene,java.nio.file.Path source)throws java.io.IOException{this.scene=scene;sourceArchive=source.resolve("worldbinder/worldbinder_archive.json");originalArchive=java.nio.file.Files.readAllBytes(sourceArchive);}
     private void check(boolean value,String message){checks++;if(!value)throw new AssertionError(message);}
-    private boolean click(Screen screen,String key){for(var child:screen.children())if(child instanceof Button button&&button.active&&button.getMessage().getString().equals(Lang.string(key))){button.onPress(new KeyEvent(257,0,0));return true;}return false;}
+    private boolean click(Screen screen,String key){for(var child:screen.children())if(child instanceof Button button&&button.active&&button.getMessage().getString().equals(Lang.string(key))){button.onPress(net.worldbinder.compat.ClientCompat.keyEvent(257,0,0));return true;}return false;}
     static void shot(Minecraft client,String name){
         try{Object target;try{target=client.gameRenderer.getClass().getMethod("mainRenderTarget").invoke(client.gameRenderer);}catch(NoSuchMethodException old){target=client.getClass().getMethod("getMainRenderTarget").invoke(client);}
             for(var method:Screenshot.class.getMethods())if(method.getName().equals("grab")&&method.getParameterCount()>=4&&method.getParameterTypes()[1]==String.class){java.util.function.Consumer<net.minecraft.network.chat.Component> callback=message->{};if(method.getParameterCount()==5)method.invoke(null,client.gameDirectory,"expansion-"+name+".png",target,1,callback);else method.invoke(null,client.gameDirectory,"expansion-"+name+".png",target,callback);return;}
@@ -34,7 +34,7 @@ final class ExpansionUiChecks {
     }
     private void controls(Minecraft client){
         Screen screen=ClientCompat.screen(client);check(!screen.getTitle().getString().contains("worldbinder."),"Translated title: "+screen.getClass().getSimpleName());
-        var widgets=screen.children().stream().filter(AbstractWidget.class::isInstance).map(AbstractWidget.class::cast).filter(w->w.visible).toList();
+        var widgets=screen.children().stream().filter(AbstractWidget.class::isInstance).map(AbstractWidget.class::cast).filter(w->net.worldbinder.compat.UiCompat.visible(w)).toList();
         for(var widget:widgets){check(widget.getX()>=0&&widget.getY()>=0&&widget.getRight()<=screen.width&&widget.getBottom()<=screen.height,"Control fits the actual game window");if(widget instanceof Button)check(!widget.getMessage().getString().contains("worldbinder."),"No raw translation key in a visible button");}
         for(int i=0;i<widgets.size();i++)for(int j=i+1;j<widgets.size();j++){var a=widgets.get(i);var b=widgets.get(j);check(!(a.getX()<b.getRight()&&a.getRight()>b.getX()&&a.getY()<b.getBottom()&&a.getBottom()>b.getY()),"Visible controls do not overlap");}
         shot(client,Lang.LANGUAGES[language].substring(0,2)+"-"+screen.getClass().getSimpleName());
@@ -42,7 +42,7 @@ final class ExpansionUiChecks {
     private void languageControls(Minecraft client) {
         var screen=ClientCompat.screen(client);
         check(!screen.getTitle().getString().contains("worldbinder."),"No raw key in an existing screen title");
-        for(var child:screen.children())if(child instanceof AbstractWidget widget&&widget.visible)
+        for(var child:screen.children())if(child instanceof AbstractWidget widget&&net.worldbinder.compat.UiCompat.visible(widget))
             check(!widget.getMessage().getString().contains("worldbinder.")&&!widget.getMessage().getString().contains("\u001eworldbinder:"),"No raw key/token in an existing screen control");
         shot(client,Lang.LANGUAGES[language].substring(0,2)+"-"+screen.getClass().getSimpleName());
     }

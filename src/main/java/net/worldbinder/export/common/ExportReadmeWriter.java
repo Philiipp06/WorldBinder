@@ -14,7 +14,7 @@ public final class ExportReadmeWriter {
         var target=TargetMinecraftVersion.resolve(scene.targetMinecraftVersion);
         var keys=ExportPathUtil.serverImportKeys(scene,folder);
         String keyText=keys.isEmpty()?"minecraft:overworld":"minecraft:"+String.join(", minecraft:",keys);
-        var text=new StringBuilder("# WorldBinder 1.7.0\n\n");
+        var text=new StringBuilder("# WorldBinder "+net.worldbinder.ui.component.WbBrand.VERSION+"\n\n");
         for(String language:new String[]{"de_de","en_us"}){
             text.append(Lang.in(language,"worldbinder.generated.readme_intro")).append("\n\n");
             text.append(Lang.in(language,"worldbinder.generated.project",scene.projectId,scene.backendName==null?Lang.in(language,"worldbinder.generated.unknown"):scene.backendName,scene.projectDimensions())).append("\n\n");

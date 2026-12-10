@@ -3,7 +3,6 @@ package net.worldbinder.render;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.ChunkPos;
 import net.worldbinder.WorldBinder;
@@ -25,7 +24,7 @@ public final class MapStatusOverlay {
     public void clear() {
         Minecraft client = Minecraft.getInstance();
         for (Entry entry : entries.values()) {
-            client.getTextureManager().release(entry.id);
+            entry.texture.close();
         }
         entries.clear();
     }
@@ -88,7 +87,7 @@ public final class MapStatusOverlay {
         while (iterator.hasNext()) {
             Entry entry = iterator.next();
             if (entry.rx < minX || entry.rx > maxX || entry.rz < minZ || entry.rz > maxZ) {
-                client.getTextureManager().release(entry.id);
+                entry.texture.close();
                 iterator.remove();
             }
         }
@@ -98,7 +97,7 @@ public final class MapStatusOverlay {
         private final int rx;
         private final int rz;
         private final NativeImage image;
-        private final DynamicTexture texture;
+        private final net.worldbinder.compat.DynamicImageTexture texture;
         private final Identifier id;
         private long signature = Long.MIN_VALUE;
         private boolean visible;
@@ -107,9 +106,8 @@ public final class MapStatusOverlay {
             this.rx = rx;
             this.rz = rz;
             this.image = new NativeImage(MapRegionTextures.REGION_CHUNKS, MapRegionTextures.REGION_CHUNKS, true);
-            this.texture = new DynamicTexture(() -> "worldbinder live map status", image);
             this.id = Identifier.fromNamespaceAndPath(WorldBinder.MOD_ID, "live_map/status_" + (serial++));
-            Minecraft.getInstance().getTextureManager().register(id, texture);
+            this.texture = net.worldbinder.compat.DynamicImageTexture.register(id, "worldbinder live map status", image);
         }
     }
 }

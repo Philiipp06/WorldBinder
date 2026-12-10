@@ -36,7 +36,7 @@ public final class ExpansionScenario {
     public static void command(Minecraft client,String... commands){var server=client.getSingleplayerServer();server.execute(()->{for(String command:commands)server.getCommands().performPrefixedCommand(server.createCommandSourceStack(),command);});}
     private boolean click(Minecraft client,String label){
         var screen=ClientCompat.screen(client);if(screen==null)return false;
-        for(var child:screen.children())if(child instanceof Button button&&button.active&&button.getMessage().getString().equals(label)){button.onPress(new KeyEvent(257,0,0));return true;}return false;
+        for(var child:screen.children())if(child instanceof Button button&&button.active&&button.getMessage().getString().equals(label)){button.onPress(net.worldbinder.compat.ClientCompat.keyEvent(257,0,0));return true;}return false;
     }
     private void check(boolean condition,String message){checks++;if(!condition)throw new AssertionError(message);}
     public void tick(Minecraft client)throws Exception{
@@ -76,7 +76,7 @@ public final class ExpansionScenario {
             case 5->{var known=capture.exportPreview().containers.get(ContainerRecord.blockKey(3,64,1));if(known.observedAt<=observed||!known.items.isEmpty()||ClientCompat.screen(client)!=null)return;
                 check(capture.scannerRetries()>0,"Delayed real reply beyond the timeout retries only after closing; stale menu IDs do not overwrite another target");capture.rescanContainers();next(6);}
             case 6->{if(!(ClientCompat.screen(client) instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen))return;
-                screen.keyPressed(new KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE,0,0));check(capture.scannerStatus().contains(Lang.string("worldbinder.scanner.suspended")),"Actual manual menu key interrupts automatic scanning");
+                screen.keyPressed(net.worldbinder.compat.ClientCompat.keyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE,0,0));check(capture.scannerStatus().contains(Lang.string("worldbinder.scanner.suspended")),"Actual manual menu key interrupts automatic scanning");
                 check(DelayedContainerPackets.partialChecks>0&&DelayedContainerPackets.delayedPackets>0,"Real-game delayed replies and incomplete slot lists never count as successful empty captures");
                 ClientCompat.setScreen(client,null);next(21);}
             case 21->{if(ticks-stageTick<8)return;capture.rescanContainers();next(24);}
@@ -96,7 +96,7 @@ public final class ExpansionScenario {
                     var field=capture.getClass().getSuperclass().getSuperclass().getDeclaredField("blockStore");field.setAccessible(true);Object store=field.get(capture);var method=store.getClass().getDeclaredMethod("cache");method.setAccessible(true);
                     var cache=(net.worldbinder.storage.BlockRecordChunkCache)method.invoke(store);long key=cache.chunkKeys().iterator().next();
                     Path file=cache.root().resolve("c."+(int)key+"."+(int)(key>>32)+".wbcache");reviewedCacheProbe=file.resolveSibling(file.getFileName()+".frozen-probe");Files.move(file,reviewedCacheProbe);
-                    button.onPress(new KeyEvent(257,0,0));capture.cancelActiveCapture();check(capture.isCapturing()&&capture.isSaving(),"Capture cancellation cannot invalidate an approved export while its writer runs");next(10);break;
+                    button.onPress(net.worldbinder.compat.ClientCompat.keyEvent(257,0,0));capture.cancelActiveCapture();check(capture.isCapturing()&&capture.isSaving(),"Capture cancellation cannot invalidate an approved export while its writer runs");next(10);break;
                 }}
             case 10->{if(net.worldbinder.storage.StorageFlow.progress().stage()==net.worldbinder.storage.StorageStage.FAILED)throw new AssertionError("Confirmed frozen recording was read from its cache again: "+net.worldbinder.storage.StorageFlow.progress().detail());if(capture.isCapturing()||capture.isSaving())return;
                 check(reviewedCacheProbe!=null,"A confirmed, immutable review exports successfully even when the old cache file is no longer available");

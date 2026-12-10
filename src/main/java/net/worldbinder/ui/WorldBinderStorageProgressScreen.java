@@ -10,7 +10,7 @@ import net.worldbinder.util.*;
 import java.nio.file.*;
 
 /** A non-blocking job dashboard, also available after the server connection has ended. */
-public final class WorldBinderStorageProgressScreen extends Screen {
+public final class WorldBinderStorageProgressScreen extends net.worldbinder.ui.component.WbScreen {
     private final Screen parent;
     private final StorageProgress progress;
     private Button folder, report, close;
@@ -73,7 +73,7 @@ public final class WorldBinderStorageProgressScreen extends Screen {
     public boolean shouldPause() {return false;}
     @Override public void onClose() {net.worldbinder.compat.ClientCompat.setScreen(minecraft,parent);}
 
-    @Override public void extractRenderState(GuiGraphicsExtractor graphics,int mouseX,int mouseY,float delta) {
+    @Override protected void extractFrame(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         int realWidth=width,realHeight=height;var scale=WbLayout.uiScale(width,height);
         int mx=scale.toVirtualX(mouseX),my=scale.toVirtualY(mouseY);
         Component detailTooltip=null;
@@ -116,7 +116,7 @@ public final class WorldBinderStorageProgressScreen extends Screen {
                 if(target!=null)WbText.drawClipped(graphics,font,Lang.text("worldbinder.storage.target",target.toAbsolutePath()),x,top+300,w,WbTheme.TEXT_DIM);
                 WbText.drawWrapped(graphics,font,Lang.text(failed?"worldbinder.storage.failed_help":done?"worldbinder.storage.complete_help":"worldbinder.storage.background_help"),x,top+319,w,WbTheme.TEXT_MUTED,2);
             }
-            super.extractRenderState(graphics,mx,my,delta);
+            super.extractFrame(graphics,mx,my,delta);
         } finally {width=realWidth;height=realHeight;graphics.pose().popMatrix();}
         WbTooltips.showHovered(this,graphics,font,mx,my,mouseX,mouseY);
         if(detailTooltip!=null)WbTooltips.draw(graphics,font,detailTooltip,mouseX,mouseY,realWidth,realHeight);

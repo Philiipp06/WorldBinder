@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.8.0
+
+**Minecraft 26.4 on Fabric and NeoForge, Litematica export and faster repeat exports.**
+
+Changes below are relative to **WorldBinder 1.7.0**.
+
+## Added
+
+- **Minecraft 26.4** on both loaders: one Fabric jar for Minecraft 26.1–26.4 and one NeoForge jar for 26.3–26.4. Screens, HUD, live-map textures and key input adapt to the running version, including 26.4's virtual mouse coordinates in scaled WorldBinder screens.
+- **26.4 export target** (DataVersion 5136). Chunks use the renamed `status` field and 26.4's per-block biomes: `biomes` holds one biome per block and `noise_biomes` the former 4×4×4 cells. Minecraft 26.4 therefore loads them without regenerating.
+- **Per-block biome capture on 26.4:** all 4,096 biomes of each section are recorded and stored compactly in the project. Older targets, `.schem` export and older WorldBinder versions keep using the 4×4×4 cells.
+- Stand-ins for 26.4 content in 26.3 and older exports: snow and packed-ice bricks, the calcite set, brittle ice, icicles, ice crystals, chiseled soulshale, Frostbite, ice balls, the Ice Caves biome and the Flurry disc. Stairs stay stairs, slabs stay slabs and walls stay walls.
+- **26.3 as a downgrade target** with exact block registry facts from the official 26.3 data report.
+- **Litematica `.litematic` export** next to Sponge v3 in the area export. It writes one region with received block entities, inventories and entities, and refuses unreceived positions just like the Sponge export. Format version 7 for 26.x, 6 for 1.20.4 and 5 for older targets.
+- **Incremental export:** exporting a project again copies unchanged region files from its newest earlier export and rewrites only changed regions. Chunk payloads and the old file are compared by SHA-256. The earlier export stays untouched and the new one is fully validated. Can be switched off under Safety → Export.
+- WorldBinder keys use the in-game key context (Fabric API 0.167+ and NeoForge), so they no longer conflict with keys that only work in screens.
+- `scripts/qa/LinkCheck.java` checks that a packaged jar still links against older Minecraft and NeoForge releases.
+
+## Improved and fixed
+
+- **Minecraft 1.13 light:** chunks with replaced or filtered blocks now carry computed sky and block light instead of staying dark. Read-back validation requires this light.
+- Game-rule category tabs size themselves to the real label width, so long German and French names are no longer cut off.
+- Game rules were re-derived from the 26.4 server. Registered rules and defaults are unchanged from 26.3.
+- Sounds and NBT serialization go through version-independent lookups. One jar therefore works on Minecraft 26.1–26.4, although 26.4 changed several field and parameter types.
+- About screen, export reports and the generated export README show the current version. The build checks it against `mod_version`.
+
+## Server visibility
+
+- Minecraft 26.4 sends a `minecraft:mod_list` packet at login. Vanilla, Fabric Loader 0.20.1 with Fabric API 0.169.2, and NeoForge 26.4.0.5-beta all send it empty. WorldBinder does not add itself to the list and does not hide or fake the list or the client brand.
+
+## Compatibility
+
+- **Fabric:** Minecraft 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4; Java 25, Fabric Loader 0.19.5+ and matching Fabric API.
+- **NeoForge:** Minecraft 26.3 with NeoForge 26.3.0.95 or newer, Minecraft 26.4 with NeoForge 26.4.0.5-beta or newer; Java 25.
+- See [1.8.0 verification](docs/1.8.0-validation.md) for the tested versions, release-jar hashes and known limits.
+
 ## 1.7.0
 
 **Keep a World Project across sessions, capture related dimensions and choose exactly what goes into each export.**

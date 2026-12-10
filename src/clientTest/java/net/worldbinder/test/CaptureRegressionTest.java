@@ -38,7 +38,7 @@ final class CaptureRegressionTest {
                 var scene = library.read(folder);
                 check(scene.blockCount() >= 2, "Captured selection retained blocks");
                 check(scene.blocks.stream().anyMatch(block -> block.state.contains("minecraft:stone")), "Captured stone state");
-                check("26.3".equals(scene.targetMinecraftVersion), "Export target version");
+                check(net.worldbinder.version.TargetMinecraftVersion.CURRENT.equals(scene.targetMinecraftVersion), "Export target version");
                 check(Files.size(folder.resolve("level.dat")) > 0, "Exported level.dat");
                 try (var regions = Files.walk(folder.resolve("region"))) {
                     check(regions.anyMatch(path -> path.toString().endsWith(".mca")), "Exported region data");

@@ -31,14 +31,14 @@ final class BetaUiChecks {
                     switch(menu){
                         case "control-center"->WorldBinderClient.openControlCenter();
                         case "capture-profile"->ClientCompat.setScreen(c,new WorldBinderCaptureSettingsScreen(null));
-                        case "network-projects"->{ClientCompat.setScreen(c,new WorldBinderNetworkProjectsScreen(null));var screen=ClientCompat.screen(c);String networkName=WorldBinderClient.capture().networkProfile().name;for(var child:screen.children())if(child instanceof Button b&&b.active&&b.getMessage().getString().equals(networkName)){b.onPress(new net.minecraft.client.input.KeyEvent(257,0,0));break;}}
+                        case "network-projects"->{ClientCompat.setScreen(c,new WorldBinderNetworkProjectsScreen(null));var screen=ClientCompat.screen(c);String networkName=WorldBinderClient.capture().networkProfile().name;for(var child:screen.children())if(child instanceof Button b&&b.active&&b.getMessage().getString().equals(networkName)){b.onPress(net.worldbinder.compat.ClientCompat.keyEvent(257,0,0));break;}}
                         case "tools"->ClientCompat.setScreen(c,new WorldBinderRecordingToolsScreen(null));
                         case "map-2d","map-3d"->{WorldBinder.config().map3d=menu.equals("map-3d");ClientCompat.setScreen(c,new WorldBinderMapScreen(null));}
                         case "export-preview"->ClientCompat.setScreen(c,new WorldBinderExportScreen(null,WorldBinderClient.capture().exportPreview(),WorldBinderClient.capture().projectChangesText(),()->{}));
                     }
                 });
                 context.waitTicks(menu.equals("map-3d")?40:8);
-                context.runOnClient(c->{var screen=ClientCompat.screen(c);if(screen==null||screen.getTitle().getString().contains("worldbinder."))throw new AssertionError("Untranslated beta title: "+menu);for(var child:screen.children())if(child instanceof AbstractWidget w&&w.visible&&child instanceof Button&&w.getMessage().getString().contains("worldbinder."))throw new AssertionError("Untranslated beta button: "+menu+" "+w.getMessage());});checks++;
+                context.runOnClient(c->{var screen=ClientCompat.screen(c);if(screen==null||screen.getTitle().getString().contains("worldbinder."))throw new AssertionError("Untranslated beta title: "+menu);for(var child:screen.children())if(child instanceof AbstractWidget w&&net.worldbinder.compat.UiCompat.visible(w)&&child instanceof Button&&w.getMessage().getString().contains("worldbinder."))throw new AssertionError("Untranslated beta button: "+menu+" "+w.getMessage());});checks++;
                 context.takeScreenshot("beta-"+language+"-"+menu);
             }
             // Use the real scenic backend chest, after the actual language reload. Wait for
@@ -52,7 +52,7 @@ final class BetaUiChecks {
             boolean ready=false;
             for(int i=0;i<600;i++){boolean[] complete={false};context.runOnClient(c->complete[0]=ClientCompat.screen(c) instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen&&WorldBinderClient.capture().containerTotalSlots()==27&&WorldBinderClient.capture().containerKnownSlots()==27);if(complete[0]){ready=true;break;}context.waitTicks(1);}
             if(!ready)throw new AssertionError("Gallery requires an actual full server chest reply");
-            context.runOnClient(c->{for(var child:ClientCompat.screen(c).children())if(child instanceof Button b&&b.getMessage().getString().equals(Lang.string("worldbinder.containers.menu"))){b.onPress(new net.minecraft.client.input.KeyEvent(257,0,0));return;}throw new AssertionError("Missing actual container controls");});
+            context.runOnClient(c->{for(var child:ClientCompat.screen(c).children())if(child instanceof Button b&&b.getMessage().getString().equals(Lang.string("worldbinder.containers.menu"))){b.onPress(net.worldbinder.compat.ClientCompat.keyEvent(257,0,0));return;}throw new AssertionError("Missing actual container controls");});
             context.takeScreenshot("beta-"+language+"-container-merging");checks++;
             context.runOnClient(c->{c.player.closeContainer();var config=WorldBinder.config();config.showBossbarOverlay=settings[0];config.showChunkRadar=settings[1];config.messageMode=mode.get();WorldBinderClient.capture().exportPreview().captureSettings.manualContainerMerge=settings[2];});
         }
