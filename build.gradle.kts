@@ -60,7 +60,7 @@ tasks.processResources {
 
 tasks.named<Jar>("jar") {
     archiveFileName.set(
-        "${project.property("archives_base_name")}-${project.property("mod_version")}+mc26.1-26.4-fabric.jar"
+        "${project.property("archives_base_name")}-${project.property("mod_version")}+mc26.1-26.4.1-fabric.jar"
     )
     from("LICENSE") {
         rename { "LICENSE_${project.property("archives_base_name")}" }

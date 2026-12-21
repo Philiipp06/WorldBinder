@@ -7,7 +7,7 @@ import java.util.Locale;
 
 public final class TargetMinecraftVersion {
     /** Newest Minecraft release this WorldBinder build knows. */
-    public static final String NEWEST = "26.4";
+    public static final String NEWEST = "26.4.1";
 
     public enum GenerationProfile {
         OCEAN_1_13("worldbinder.generation_profile.ocean_1_13"),
@@ -113,11 +113,12 @@ public final class TargetMinecraftVersion {
             entry("26.1.2", 4790, GenerationProfile.CURRENT_26),
             entry("26.2", 4903, GenerationProfile.CURRENT_26),
             entry("26.3", 5023, GenerationProfile.CURRENT_26),
-            entry(NEWEST, 5136, GenerationProfile.CURRENT_26)
+            entry("26.4", 5136, GenerationProfile.CURRENT_26),
+            entry(NEWEST, 5141, GenerationProfile.CURRENT_26)
     );
 
     /**
-     * The running Minecraft release, the native (non-downgrading) export target. One jar runs on 26.1–26.4, so this
+     * The running Minecraft release, the native (non-downgrading) export target. One jar runs on 26.1–26.4.1, so this
      * follows the game instead of the build version; unknown or newer releases use {@link #NEWEST}.
      */
     public static final String CURRENT = runtimeRelease();

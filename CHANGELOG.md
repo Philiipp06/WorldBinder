@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.8.1
+
+**Minecraft 26.4.1 and current NeoForge builds.**
+
+Changes below are relative to **WorldBinder 1.8.0**.
+
+## Added
+
+- **Minecraft 26.4.1** on both loaders, still with one jar per loader: Fabric 26.1–26.4.1 and NeoForge 26.3–26.4.1.
+- **26.4.1 export target** (DataVersion 5141), selected automatically on 26.4.1. Blocks, items and game rules are the same as in 26.4.
+
+## Improved and fixed
+
+- **NeoForge on Minecraft 26.4:** NeoForge 26.4.0.6-beta renamed its HUD API, so WorldBinder 1.8.0 only works up to 26.4.0.5-beta there. WorldBinder 1.8.1 supports both the old and the new API. Fabric and NeoForge 26.3 were not affected.
+- **Exact heightmaps in 26.4.1 exports:** Minecraft computes them from the exported blocks while loading. Before, plants and solid blocks shared one height.
+
+## Compatibility
+
+- **Fabric:** Minecraft 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4, 26.4.1; Java 25, Fabric Loader 0.19.5+ and matching Fabric API.
+- **NeoForge:** 26.3.0.95 or newer on Minecraft 26.3, 26.4.0.5-beta or newer on 26.4, 26.4.1.4-beta or newer on 26.4.1; Java 25.
+- See [1.8.1 verification](docs/1.8.1-validation.md) for the tested versions, release-jar hashes and known limits.
+
 ## 1.8.0
 
 **Minecraft 26.4 on Fabric and NeoForge, Litematica export and faster repeat exports.**
@@ -33,7 +55,7 @@ Changes below are relative to **WorldBinder 1.7.0**.
 ## Compatibility
 
 - **Fabric:** Minecraft 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4; Java 25, Fabric Loader 0.19.5+ and matching Fabric API.
-- **NeoForge:** Minecraft 26.3 with NeoForge 26.3.0.95 or newer, Minecraft 26.4 with NeoForge 26.4.0.5-beta or newer; Java 25.
+- **NeoForge:** Minecraft 26.3 with NeoForge 26.3.0.95 or newer, Minecraft 26.4 with NeoForge 26.4.0.5-beta or older (newer builds need 1.8.1); Java 25.
 - See [1.8.0 verification](docs/1.8.0-validation.md) for the tested versions, release-jar hashes and known limits.
 
 ## 1.7.0

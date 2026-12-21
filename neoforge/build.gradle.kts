@@ -32,7 +32,9 @@ val runtimeTest = sourceSets.create("runtimeTest") {
 }
 if(compatibilityNeoJar!=null)dependencies{add(runtimeTest.runtimeOnlyConfigurationName,files(compatibilityNeoJar))}
 /** Regression export matching the Minecraft version of this NeoForge build, so the client never has to upgrade it. */
-val fixtureExport = "export-" + providers.gradleProperty("neoforgeVersion").getOrElse("26.4.0.5-beta").split(".").take(2).joinToString(".")
+val neoforgeRelease = providers.gradleProperty("neoforgeVersion").getOrElse("26.4.1.4-beta")
+// NeoForge a.b.c.d belongs to Minecraft a.b.c, written a.b when c is 0.
+val fixtureExport = "export-" + neoforgeRelease.split(".").take(3).joinToString(".").removeSuffix(".0")
 val prepareSmoke = tasks.register("prepareSmokeFixture") {
     dependsOn(rootProject.tasks.named("regressionTest"))
     doLast {
@@ -59,8 +61,8 @@ val prepareExpansion = tasks.register("prepareExpansionFixture") {
 }
 
 neoForge {
-    // -PneoforgeVersion=26.3.0.95 compiles the shared code against 26.3 to keep the 26.3–26.4 range honest.
-    version = providers.gradleProperty("neoforgeVersion").getOrElse("26.4.0.5-beta")
+    // -PneoforgeVersion=26.3.0.95 compiles the shared code against 26.3 to keep the 26.3–26.4.1 range honest.
+    version = neoforgeRelease
     addModdingDependenciesTo(runtimeTest)
     mods {
         if(compatibilityNeoJar==null)register("worldbinder") { sourceSet(sourceSets.main.get()) }
@@ -145,6 +147,6 @@ tasks.processResources {
 
 tasks.named("check") { dependsOn(rootProject.tasks.named("checkLanguages")) }
 tasks.jar {
-    archiveFileName.set("worldbinder-${project.version}+mc26.3-26.4-neoforge.jar")
+    archiveFileName.set("worldbinder-${project.version}+mc26.3-26.4.1-neoforge.jar")
     from("../LICENSE")
 }

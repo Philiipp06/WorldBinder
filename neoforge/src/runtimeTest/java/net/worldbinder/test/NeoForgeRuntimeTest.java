@@ -74,7 +74,7 @@ public final class NeoForgeRuntimeTest {
                     var config=WorldBinder.config();config.crashRecovery=true;config.recoveryAutosaveSeconds=1;config.autoDeleteRecovery=false;config.appendTimestampToArchiveName=false;config.includeServerResourcePack=false;
                     config.captureMinY=64;config.captureMaxY=65;config.roamingRadiusChunks=1;
                     WorldBinderClient.capture().startRoamingCapture(name);
-                    ClientCompat.setScreen(client,null);
+                    ClientCompat.setScreen(client,null);countHudFrames();
                     WorldBinder.LOGGER.info("NeoForge QA player {} alive {} block entity {}",client.player.position(),client.player.isAlive(),client.level.getBlockEntity(new BlockPos(2,64,2)));
                     var result=client.gameMode.useItemOn(client.player,InteractionHand.MAIN_HAND,new BlockHitResult(new Vec3(2.5,64.5,2.5),Direction.UP,new BlockPos(2,64,2),false));
                     WorldBinder.LOGGER.info("NeoForge QA use chest result {}",result);next(2);
@@ -87,6 +87,7 @@ public final class NeoForgeRuntimeTest {
                 }
                 case 3 -> {
                     if(ticks-stageTick<4)return;
+                    check(hudFrames>0,"NeoForge draws the registered WorldBinder HUD layer");
                     ClientCompat.setScreen(client,new WorldBinderMapScreen(null));next(4);
                 }
                 case 4 -> {
@@ -164,6 +165,15 @@ public final class NeoForgeRuntimeTest {
             try{Files.writeString(WorldBinderPaths.GAME_DIR.resolve("RESULT.txt"),"FAIL stage "+stage+": "+error);}catch(Exception ignored){}
             WorldBinder.LOGGER.error("WORLDBINDER_NEOFORGE_RUNTIME_FAIL stage "+stage,error);stage=99;client.stop();
         }
+    }
+    private static int hudFrames;
+    /** Counts real calls of the HUD layer that NeoForge draws, whichever registration API this build has. */
+    @SuppressWarnings("unchecked")
+    private static void countHudFrames() throws ReflectiveOperationException {
+        var platform=net.worldbinder.platform.Platform.get();var field=platform.getClass().getDeclaredField("renderer");field.setAccessible(true);
+        var original=(java.util.function.BiConsumer<Object,Object>)field.get(platform);
+        java.util.function.BiConsumer<Object,Object> counting=(graphics,delta)->{hudFrames++;original.accept(graphics,delta);};
+        field.set(platform,counting);
     }
     private static void check(boolean condition,String message){if(!condition)throw new AssertionError(message);}
 }

@@ -175,7 +175,7 @@ final class WorldReadback {
                     &&be.getInt("y").orElse(Integer.MIN_VALUE)==y&&be.getInt("z").orElse(Integer.MIN_VALUE)==z),Finding.of("worldbinder.finding.missing_block_entity_at_value_value_value", x, y, z));
         }
         CompoundTag heightmaps=chunk.getCompound("Heightmaps").orElseThrow();
-        for(String type:List.of("MOTION_BLOCKING","WORLD_SURFACE")) RegionReadback.unpack(heightmaps.getLongArray(type).orElseThrow(),256,WorldExportEngine.heightmapBits(scene,version),version<2529);
+        if(version<WorldExportEngine.GAME_COMPUTED_HEIGHTMAPS)for(String type:List.of("MOTION_BLOCKING","WORLD_SURFACE")) RegionReadback.unpack(heightmaps.getLongArray(type).orElseThrow(),256,WorldExportEngine.heightmapBits(scene,version),version<2529);
         if (version < 2860) require(chunk.getIntArray("Biomes").orElseThrow().length == (version < 2225 ? 256 : 1024), Finding.of("worldbinder.finding.invalid_legacy_biome_array_length"));
     }
 

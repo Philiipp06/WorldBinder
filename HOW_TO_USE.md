@@ -14,13 +14,13 @@ For the new project workflow in German and English, see [World projects / Weltpr
 
 ## 1. Install WorldBinder
 
-1. Install Minecraft 26.1, 26.1.1, 26.1.2, 26.2, 26.3 or 26.4 with Fabric Loader 0.19.5 or newer.
-2. Install a Fabric API build for that Minecraft version (for example, 0.145.1+26.1 for 26.1, 0.160.7+26.3 for 26.3 or 0.169.2+26.4 for 26.4).
-3. Place `worldbinder-1.8.0+mc26.1-26.4-fabric.jar` into your `mods` folder.
+1. Install Minecraft 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4 or 26.4.1 with Fabric Loader 0.19.5 or newer.
+2. Install a Fabric API build for that Minecraft version (for example, 0.145.1+26.1 for 26.1, 0.160.7+26.3 for 26.3, 0.169.2+26.4 for 26.4 or 0.170.0+26.4.1 for 26.4.1).
+3. Place `worldbinder-1.8.1+mc26.1-26.4.1-fabric.jar` into your `mods` folder.
 4. Start the game.
 5. Open Minecraft Controls and check the `WorldBinder` keybind category.
 
-Alternatively, use **Minecraft 26.3 with NeoForge 26.3.0.95 or newer, or Minecraft 26.4 with NeoForge 26.4.0.5-beta or newer**, and `worldbinder-1.8.0+mc26.3-26.4-neoforge.jar`. This build needs Java 25 and does not use Fabric API or Mod Menu. Install only the jar for your loader. NeoForge support does not guarantee capture/export of every additional mod's content.
+Alternatively, use **Minecraft 26.3 with NeoForge 26.3.0.95 or newer, Minecraft 26.4 with NeoForge 26.4.0.5-beta or newer, or Minecraft 26.4.1 with NeoForge 26.4.1.4-beta or newer**, and `worldbinder-1.8.1+mc26.3-26.4.1-neoforge.jar`. This build needs Java 25 and does not use Fabric API or Mod Menu. Install only the jar for your loader. NeoForge support does not guarantee capture/export of every additional mod's content.
 
 Default keybinds:
 

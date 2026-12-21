@@ -121,6 +121,12 @@ public final class WorldExportEngine {
     public static final int LOWERCASE_STATUS_FORMAT = 5116;
     public static String chunkStatusKey(int version){return version>=LOWERCASE_STATUS_FORMAT?"status":"Status";}
 
+    /**
+     * First data version (26.4.1 snapshots) whose chunks are written without heightmaps. Minecraft computes missing
+     * ones exactly from the blocks when it loads a chunk; its own 26.4.1 upgrade clears them for the same reason.
+     */
+    public static final int GAME_COMPUTED_HEIGHTMAPS = 5138;
+
     private static boolean canMirror(ExportLayoutSpec source,ExportLayoutSpec target) {
         return source.writeEntities()==target.writeEntities() && source.writePoi()==target.writePoi()
                 && source.embedEntitiesInChunks()==target.embedEntitiesInChunks()
@@ -477,6 +483,7 @@ public final class WorldExportEngine {
         }
 
         private CompoundTag heightmapsNbt(WorldScene scene,int version) {
+            if (version >= GAME_COMPUTED_HEIGHTMAPS) return new CompoundTag();
             int bits=heightmapBits(scene,version);
             long[] packed = version < 2529 ? packContiguous(heightmap,bits) : packValues(heightmap,bits);
             CompoundTag heightmaps = new CompoundTag();

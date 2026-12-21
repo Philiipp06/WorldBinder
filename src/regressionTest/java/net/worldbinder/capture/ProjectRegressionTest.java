@@ -459,7 +459,7 @@ public final class ProjectRegressionTest {
         for(int i=0;i<4096;i++)fine[i]=names[((i&15)+(i>>8)+((i>>4)&15))%3];
         var probe=new ChunkSectionData();probe.setFineBiomes(fine);
         check(probe.hasFineBiomes()&&probe.fineBiomes.length==4096&&probe.biomeAt(1,0,0).equals(names[1])&&probe.biomes[0].equals(fine[(2<<8)|(2<<4)|2]),"Per-block biomes pack compactly and derive cell centres");
-        for(String version:List.of("26.4","26.3")){
+        for(String version:List.of("26.4.1","26.4","26.3")){
             WorldScene scene=fixture();scene.targetMinecraftVersion=version;
             ChunkSnapshot snap=scene.chunkSnapshots.values().iterator().next();
             int sectionY=snap.sections.keySet().iterator().next();snap.sections.get(sectionY).setFineBiomes(fine);
@@ -472,7 +472,9 @@ public final class ProjectRegressionTest {
             CompoundTag biomes=section.getCompound("biomes").orElseThrow();
             int paletteSize=biomes.getList("palette").orElseThrow().size(),bits=32-Integer.numberOfLeadingZeros(paletteSize-1);
             long[] data=biomes.getLongArray("data").orElseThrow();
-            if(version.equals("26.4")){
+            boolean heightmaps=chunk.getCompound("Heightmaps").orElseThrow().contains("MOTION_BLOCKING");
+            check(heightmaps!=version.equals("26.4.1"),"26.4.1 leaves heightmaps to the game, earlier targets keep them "+version);
+            if(!version.equals("26.3")){
                 // Minecraft 26.4 rejects a biome container whose long array does not hold exactly 16×16×16 entries.
                 check(paletteSize==3&&data.length==(4096+64/bits-1)/(64/bits),"26.4 biomes hold 4096 per-block entries ("+data.length+" longs)");
                 int[] values=net.worldbinder.validation.RegionReadback.unpack(data,4096,bits,false);var palette=biomes.getList("palette").orElseThrow();
@@ -491,7 +493,7 @@ public final class ProjectRegressionTest {
     }
 
     private static void exportRoundTrips() throws Exception {
-        for(String version:List.of("26.4","26.3","26.2","26.1.2","26.1.1","26.1","1.20.4","1.16.5","1.13.2")) {
+        for(String version:List.of("26.4.1","26.4","26.3","26.2","26.1.2","26.1.1","26.1","1.20.4","1.16.5","1.13.2")) {
             WorldScene scene=fixture(); scene.targetMinecraftVersion=version;
             Path folder=library.saveWorldFolder(scene,root.resolve("export-"+version));
             WorldScene reloaded=library.read(folder);

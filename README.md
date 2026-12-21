@@ -1,11 +1,16 @@
-# WorldBinder 1.8.0
+# WorldBinder 1.8.1
 
 WorldBinder is a client-side Fabric and NeoForge mod for permitted Minecraft world capture, persistent world projects, inspection and target-version vanilla world export.
 
 It is designed for players, builders, server owners, developers and preservation-focused users who want to save world data that their client has already received. Optional Movement Tools support navigation in singleplayer, local test worlds and servers that explicitly permit them. WorldBinder does not bypass server permissions or anti-cheat checks and cannot reveal hidden world data.
 
+> **1.8.1 – Minecraft 26.4.1 and current NeoForge builds:**
+> - **Minecraft 26.4.1 on Fabric and NeoForge**, still with one jar per loader: Fabric 26.1 through 26.4.1, NeoForge 26.3 through 26.4.1.
+> - **NeoForge fix:** NeoForge 26.4.0.6-beta renamed its HUD API, so WorldBinder 1.8.0 only works up to NeoForge 26.4.0.5-beta on Minecraft 26.4. 1.8.1 supports both the old and the new API.
+> - **26.4.1 export target** (DataVersion 5141). Its chunks leave the heightmaps to Minecraft, which computes them exactly while loading.
+>
 > **1.8.0 – Minecraft 26.4, Litematica and incremental exports:**
-> - **Minecraft 26.4 on Fabric and NeoForge:** One Fabric jar runs on Minecraft 26.1 through 26.4, one NeoForge jar on 26.3 and 26.4 (NeoForge 26.4.0.5-beta or newer for 26.4). Screens, HUD, live-map textures and key input detect the running version; 26.4's virtual mouse coordinates work in every scaled WorldBinder screen.
+> - **Minecraft 26.4 on Fabric and NeoForge:** One Fabric jar runs on Minecraft 26.1 through 26.4, one NeoForge jar on 26.3 and 26.4. Screens, HUD, live-map textures and key input detect the running version; 26.4's virtual mouse coordinates work in every scaled WorldBinder screen.
 > - **26.4 export target** (DataVersion 5136) with the renamed chunk `status` field, so exported chunks are not regenerated. 26.4 stores one biome per block: WorldBinder captures all 4,096 biomes of each section on 26.4 and writes them as `biomes`, with the former 4×4×4 cells as `noise_biomes`. Older targets keep the 4×4×4 layout. New 26.4 content (snow and packed-ice bricks, the calcite set, brittle ice, icicles, ice crystals, chiseled soulshale, Frostbite, ice balls, the Ice Caves biome and the Flurry disc) has shape-preserving stand-ins for 26.3 and older targets.
 > - **26.3 is now a downgrade target** with exact block registry facts from the official 26.3 data report.
 > - **Litematica `.litematic`** area export next to Sponge v3: one region, received block entities, inventories and entities, and the same refusal of unreceived positions. Format version 7 for 26.x, 6 for 1.20.4 and 5 for older targets.
@@ -81,12 +86,12 @@ The reload setting offers Interactive and Vanilla modes. Interactive keeps a rea
 
 ## Supported loaders
 
-| Loader | Declared Minecraft support | 1.8.0 runtime verification (packaged jar) | Requirements |
+| Loader | Declared Minecraft support | 1.8.1 runtime verification (packaged jar) | Requirements |
 | --- | --- | --- | --- |
-| Fabric | 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4 | 26.1, 26.2, 26.3 and 26.4 with Fabric Loader 0.20.1 | Loader 0.19.5+, matching Fabric API, Java 25 |
-| NeoForge | 26.3, 26.4 | 26.3 with NeoForge 26.3.0.95, 26.4 with NeoForge 26.4.0.5-beta | NeoForge 26.3.0.95+ (26.4.0.5-beta+ on 26.4), Java 25 |
+| Fabric | 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4, 26.4.1 | 26.1, 26.2, 26.3, 26.4 and 26.4.1 with Fabric Loader 0.20.1 | Loader 0.19.5+, matching Fabric API, Java 25 |
+| NeoForge | 26.3, 26.4, 26.4.1 | NeoForge 26.3.0.95, 26.4.0.5-beta, 26.4.0.34-beta and 26.4.1.4-beta | NeoForge 26.3.0.95+ on 26.3, 26.4.0.5-beta+ on 26.4, 26.4.1.4-beta+ on 26.4.1, Java 25 |
 
-Install **one** loader-specific jar. Fabric requires the Fabric API matching Minecraft (for example 0.145.1+26.1, 0.160.7+26.3 or 0.169.2+26.4); Mod Menu is optional. NeoForge does not require Fabric API or Mod Menu. Forge and Quilt are not declared supported. The [1.8.0 verification](docs/1.8.0-validation.md) lists the tested flows, the release-jar hashes and the remaining limits. NeoForge for 26.4 is still a beta from the NeoForge team.
+Install **one** loader-specific jar. Fabric requires the Fabric API matching Minecraft (for example 0.145.1+26.1, 0.160.7+26.3, 0.169.2+26.4 or 0.170.0+26.4.1); Mod Menu is optional. NeoForge does not require Fabric API or Mod Menu. Forge and Quilt are not declared supported. The [1.8.1 verification](docs/1.8.1-validation.md) lists the tested flows, the release-jar hashes and the remaining limits. NeoForge for 26.4 and 26.4.1 is still a beta from the NeoForge team.
 
 Loader support is separate from support for additional mod content. Unknown mod registries, plugin data, server-only logic and pack-dependent content still require target-game review; NeoForge support does not turn a vanilla export into a full modpack backup.
 
@@ -171,7 +176,7 @@ Every tool also has an optional **toggle key** (unbound by default) and there is
 
 Enable Fly in Settings, then double-tap Jump to enter or leave flight. Hold Jump to rise, Sneak to descend and Sprint for faster horizontal flight. Landing ends flight. Fly takes priority over other movement helpers without granting or changing creative abilities; native creative flight stays untouched. Spider requires actual wall contact and suppresses ground jumps; Step suppresses Auto Jump, which requires a real obstacle and clearance above it. Glide only limits descent; Air Control only changes steering. Jesus uses per-query collision shapes at the actual source/flowing water height, releases on Sneak and leaves underwater movement to vanilla/Water Speed. Input-driven helpers ignore open menus. These tools are separate from capture processing. On remote servers, server rules and movement validation remain authoritative; No Fall is not a remote-server damage bypass. Only enable tools where explicitly allowed.
 
-The same jar runs on Minecraft 26.1-26.4. Minecraft 26.1, 26.1.1, 26.1.2, 26.2, 26.3 and 26.4 are explicit export targets with their own DataVersions, alongside older export targets. Available gamerules follow the selected export target; 26.x exports translate legacy gamerule names to the modern registry keys.
+The same jar runs on Minecraft 26.1-26.4.1. Minecraft 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4 and 26.4.1 are explicit export targets with their own DataVersions, alongside older export targets. Available gamerules follow the selected export target; 26.x exports translate legacy gamerule names to the modern registry keys.
 
 ## Default keybinds
 
@@ -293,7 +298,7 @@ You are responsible for how exported data is used. WorldBinder does not grant ri
 
 Servers can tell that you use a modified client. Every Fabric or NeoForge client reports its client brand (for example `fabric`) when it joins; this has always been the case.
 
-Minecraft 26.4 adds a `minecraft:mod_list` packet that the client sends while logging in. Vanilla sends it empty. With Fabric Loader 0.20.1 and Fabric API 0.169.2+26.4, and with NeoForge 26.4.0.5-beta (checked for 1.8.0), the list is still empty, so WorldBinder is not named in it. NeoForge's own channel negotiation is unchanged and has always told NeoForge servers which network channels a client supports. WorldBinder does not add itself to the list, and it does not hide, remove or fake the brand or the list either. If a loader or another mod fills the list in the future, servers can see the installed mods, WorldBinder included. A vanilla server only writes the received list to its debug information.
+Minecraft 26.4 adds a `minecraft:mod_list` packet that the client sends while logging in. Vanilla sends it empty. With Fabric Loader 0.20.1 and Fabric API 0.170.0+26.4.1, and with NeoForge 26.4.1.4-beta (checked for 1.8.1), the list is still empty, so WorldBinder is not named in it. NeoForge's own channel negotiation is unchanged and has always told NeoForge servers which network channels a client supports. WorldBinder does not add itself to the list, and it does not hide, remove or fake the brand or the list either. If a loader or another mod fills the list in the future, servers can see the installed mods, WorldBinder included. A vanilla server only writes the received list to its debug information.
 
 Assume that a server can find out that you capture its world. Follow the server's rules and ask for permission first.
 
@@ -328,20 +333,22 @@ Helpful reports include:
 
 ## Build from source
 
-Build with JDK 25. Common code lives in `src/main/`; `src/fabric/` and `neoforge/src/main/` contain the loader adapters. Both loaders build against Minecraft 26.4; `./gradlew :neoforge:compileJava -PneoforgeVersion=26.3.0.95` additionally compiles the shared code and the NeoForge adapter against 26.3. The shared code reaches the few version-specific APIs (GUI render signatures, dynamic textures, key events) through `net.worldbinder.compat`. Fabric compatibility checks load the packaged jar on earlier releases.
+Build with JDK 25. Common code lives in `src/main/`; `src/fabric/` and `neoforge/src/main/` contain the loader adapters. Both loaders build against Minecraft 26.4.1; `./gradlew :neoforge:compileJava -PneoforgeVersion=26.3.0.95` additionally compiles the shared code and the NeoForge adapter against 26.3. The shared code reaches the few version-specific APIs (GUI render signatures, dynamic textures, key events) through `net.worldbinder.compat`. Fabric compatibility checks load the packaged jar on earlier releases.
 
 ```bash
 ./gradlew build regressionTest
 # Individual artifacts: ./gradlew buildFabric   /   ./gradlew buildNeoForge
 ```
 
-Separate loader artifacts: `build/libs/worldbinder-1.8.0+mc26.1-26.4-fabric.jar` for Fabric and `neoforge/build/libs/worldbinder-1.8.0+mc26.3-26.4-neoforge.jar` for NeoForge. Install the matching loader's JAR. Gradle includes the loader in each filename, including the source archives. Test harnesses are separate source sets and are not included in these jars. See [CONTRIBUTING.md](CONTRIBUTING.md) for actual Minecraft test tasks.
+Separate loader artifacts: `build/libs/worldbinder-1.8.1+mc26.1-26.4.1-fabric.jar` for Fabric and `neoforge/build/libs/worldbinder-1.8.1+mc26.3-26.4.1-neoforge.jar` for NeoForge. Install the matching loader's JAR. Gradle includes the loader in each filename, including the source archives. Test harnesses are separate source sets and are not included in these jars. See [CONTRIBUTING.md](CONTRIBUTING.md) for actual Minecraft test tasks.
 
 For a clean package build without running tests or verification tasks, use `gradlew :clean :neoforge:clean :assemble :neoforge:assemble --no-parallel`. Development run directories and QA evidence may live below `build/`; preserve needed worlds and evidence before cleaning them.
 
 ## Status
 
-WorldBinder 1.8.0 brings Minecraft 26.4 to Fabric and NeoForge while keeping one jar per loader for the older releases. The [changelog](CHANGELOG.md) lists changes since 1.7.0, and the [1.8.0 verification](docs/1.8.0-validation.md) lists the release-jar hashes, the packaged-jar runs on Minecraft 26.1–26.4 and NeoForge 26.3/26.4, and the checks not performed.
+WorldBinder 1.8.1 adds Minecraft 26.4.1 and repairs WorldBinder on current NeoForge 26.4 builds. The [changelog](CHANGELOG.md) lists all changes, and the [1.8.1 verification](docs/1.8.1-validation.md) lists the release-jar hashes, the game versions the packaged jars ran on and the checks not performed.
+
+WorldBinder 1.8.0 brought Minecraft 26.4 to Fabric and NeoForge while keeping one jar per loader for the older releases. The [1.8.0 verification](docs/1.8.0-validation.md) lists the release-jar hashes, the packaged-jar runs on Minecraft 26.1–26.4 and NeoForge 26.3/26.4, and the checks not performed.
 
 WorldBinder 1.7.0 added persistent projects and a separate NeoForge build; its [verification results](docs/1.7.0-validation.md) remain available. The [source layout](docs/source-layout.md) explains the build and test inputs included in this repository.
 
