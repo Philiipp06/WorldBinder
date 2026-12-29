@@ -11,6 +11,8 @@ public final class ContainerRecord {
     public List<String> items = new ArrayList<>();
     /** Null in legacy records means a complete authoritative menu, including its empty slots. */
     public boolean[] knownSlots;
+    /** Received menu values by vanilla data id: furnace and brewing progress, disabled crafter slots, lectern page. */
+    public java.util.Map<Integer, Integer> data;
     public boolean known(int slot){return slot>=0&&slot<slotCount&&(knownSlots==null||knownSlots.length==slotCount&&knownSlots[slot]);}
     public int knownCount(){int count=0;for(int slot=0;slot<slotCount;slot++)if(known(slot))count++;return count;}
     public boolean complete(){return knownCount()==slotCount;}

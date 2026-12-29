@@ -15,7 +15,7 @@ By participating you agree to follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Project boundaries
 
-The [1.7.0 validation record](docs/1.7.0-validation.md) separates builds, standalone data checks, actual client/server execution and import tests. Run `gradlew checkLanguages regressionTest` for DE/EN key/placeholder/argument checks and archive regressions. Native expansion tests use `:runExpansionTest :runExpansionRestartTest` and the matching `:neoforge:` tasks; they exercise real packet receipt, bounded selections, scanner cancellation, filters, both languages and process restart. Their helpers live in separate test source sets and must never enter production jars.
+The [1.9.0 verification](docs/1.9.0-validation.md) lists the current checks and what is still open. The [1.7.0 validation record](docs/1.7.0-validation.md) separates builds, standalone data checks, actual client/server execution and import tests. Run `gradlew checkLanguages regressionTest` for EN/DE/FR key/placeholder/argument checks and archive regressions. Native expansion tests use `:runExpansionTest :runExpansionRestartTest` and the matching `:neoforge:` tasks; they exercise real packet receipt, bounded selections, scanner cancellation, filters, both languages and process restart. Their helpers live in separate test source sets and must never enter production jars.
 
 Real schematic interoperability uses pinned WorldEdit, Litematica/MaLiLib and FAWE/Paper releases. `scripts/qa/download-import-tools.ps1` verifies downloads against `scripts/qa/import-tools.json`. These are local QA tools, not WorldBinder dependencies or bundled binaries. Follow the full commands and environment limits in the validation record. Node.js is needed for the language audit and dedicated-server QA helper; Java 25 is needed for the current build.
 
@@ -93,10 +93,12 @@ WorldBinder ships **one Fabric jar for Minecraft 26.1 – 26.4.1** and a separat
 ./gradlew runClientTest -PcompatibilityJar=build/libs/worldbinder-<version>+mc26.1-26.4.1-fabric.jar -Pminecraft_version=26.1 -Pfabric_version=0.145.1+26.1 -Pmodmenu_version=18.0.0
 ```
 
-If you use Minecraft classes that changed between 26.1 and 26.4.1, go through the reflection helpers in `net.worldbinder.compat` instead of calling them directly. Before a release, check that the packaged jars still link against older releases; it reports field and method references whose exact type no longer exists there (Mojang changed several between 26.3 and 26.4):
+If you use Minecraft classes that changed between 26.1 and 26.4.1, go through the reflection helpers in `net.worldbinder.compat` instead of calling them directly. Before a release, check that the packaged jars still link against older releases; `LinkCheck` reports field and method references whose exact type no longer exists there (Mojang changed several between 26.3 and 26.4) and mixins whose target method is missing. The script downloads what it needs:
 
 ```bash
-java scripts/qa/LinkCheck.java build/libs/worldbinder-<version>+mc26.1-26.4.1-fabric.jar <minecraft-26.3.jar>
+bash scripts/qa/check-versions.sh fabric 26.1 26.2 26.3 26.4
+bash scripts/qa/check-versions.sh neoforge 26.3.0.95 26.4.0.5-beta
+bash scripts/qa/check-versions.sh data 26.1 26.2 26.3   # regression suite on older game classes
 ```
 
 NeoForge can rename its API between beta builds of the same Minecraft version (26.4.0.6-beta did this to the HUD classes, see `NeoForgeHud`). Before a release, also run the packaged jar on the newest NeoForge build of every supported version:
@@ -108,6 +110,12 @@ NeoForge can rename its API between beta builds of the same Minecraft version (2
 `LinkCheck` cannot see names that are looked up by reflection; only these runs cover them.
 
 See [1.7.0 verification](docs/1.7.0-validation.md) for target-native server commands and the actual evidence. Report builds, standalone tests, automated in-game tests and manual acceptance separately. Do not turn declared compatibility or shared code into an assertion that every modpack or Minecraft target was tested.
+
+## Continuous integration
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push that changes more than documentation, and on pull requests from forks. It builds both jars, checks languages and version, runs the regression suite (also on the classes of Minecraft 26.1 to 26.3), saves and continues a 10,000-chunk project, and links the packaged jars against every supported Minecraft and NeoForge version. The finished jars are attached to the run as `worldbinder-jars` for seven days if the account has artifact storage left.
+
+The in-game tests need a graphics card and are only compiled there. Run `runClientTest` and `:neoforge:runSmokeTest` on your own computer before a release.
 
 ## Code guidelines
 

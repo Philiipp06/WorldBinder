@@ -5,15 +5,10 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.FloatTag;
-import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.TagParser;
-import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.chunk.storage.RegionFile;
-import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
 import net.worldbinder.WorldBinder;
 import net.worldbinder.export.VanillaWorldExporter;
 import net.worldbinder.export.api.ExportContext;
@@ -22,15 +17,16 @@ import net.worldbinder.export.api.WorldExportModule;
 import net.worldbinder.export.family.WorldExportModules;
 import net.worldbinder.version.VersionProfile;
 import net.worldbinder.version.VersionRegistry;
+import net.worldbinder.scene.BlockList;
 import net.worldbinder.scene.BlockRecord;
 import net.worldbinder.scene.EntityRecord;
 import net.worldbinder.scene.WorldScene;
 import net.worldbinder.storage.StorageProgress;
 import net.worldbinder.storage.StorageStage;
+import net.worldbinder.storage.StorageWork;
 import net.worldbinder.util.Lang;
 import net.worldbinder.version.TargetMinecraftVersion;
 
-import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -38,7 +34,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -73,14 +68,15 @@ public final class WorldExportEngine {
             Files.createDirectories(worldFolder.resolve("data").resolve("minecraft"));
         }
 
-        if (progress != null) progress.update(StorageStage.VANILLA_WORLD, Lang.stored("worldbinder.export.progress.collecting_chunks"), 0.20D);
-        if (progress != null) progress.update(StorageStage.VANILLA_WORLD, Lang.stored("worldbinder.export.progress.writing_level"), 0.26D);
+        if (progress != null) progress.work(StorageWork.WORLD, StorageStage.VANILLA_WORLD, Lang.stored("worldbinder.export.progress.writing_level"), 0D);
         WorldExportMetadataWriter.write(scene, worldFolder, profile);
-        ExportSavedDataWriter.writeReleaseFiles(worldFolder, profile);
+        ExportSavedDataWriter.writeReleaseFiles(worldFolder, profile, scene);
 
         int totalChunks=0,totalBlocks=0,totalBlockEntities=0,totalEntities=0;
         IncrementalChunkIndex index=IncrementalChunkIndex.start(worldFolder,scene.projectId,targetVersion(scene).effectiveDataVersion(),previousExport);
+        double allChunks=Math.max(1,scene.projectChunkCount()),finishedChunks=0;
         for(var scope:net.worldbinder.scene.ProjectDimensions.all(scene)){
+        Share share=new Share(Math.min(1,finishedChunks/allChunks),Math.min(1,(finishedChunks+=scope.chunkSnapshotCount())/allChunks));
         scope.targetMinecraftVersion=scene.targetMinecraftVersion;scope.exportSettings=scene.exportSettings;
         ExportContext context=new ExportContext(scope,worldFolder,profile);
         Map<ChunkKey, ChunkBuilder> chunks=collectChunks(scope);
@@ -91,9 +87,9 @@ public final class WorldExportEngine {
         for (ExportLayoutSpec layout : layouts) {
             layoutIndex++;
             if(writtenLayout!=null && canMirror(writtenLayout,layout))
-                mirrorLayout(scope,writtenLayout,layout,progress,layoutIndex,layouts.size());
+                mirrorLayout(scope,writtenLayout,layout,progress,new Share(share.at((layoutIndex-2)/(double)Math.max(1,layouts.size()-1)),share.at((layoutIndex-1)/(double)Math.max(1,layouts.size()-1))));
             else {
-                writeLayout(scope, chunks, layout, progress, layoutIndex, layouts.size(), index);
+                writeLayout(scope, chunks, layout, progress, share, index);
                 writtenLayout=layout;
             }
         }
@@ -102,6 +98,13 @@ public final class WorldExportEngine {
         index.write();
         ExportReadmeWriter.write(scene, worldFolder, totalChunks);
         return new VanillaWorldExporter.ExportResult(worldFolder,totalChunks,totalBlocks,totalBlockEntities,totalEntities,index.reusedRegions(),index.writtenRegions());
+    }
+
+    /** Largest number of identical region layouts any dimension of this export writes. */
+    public static int layoutCount(WorldScene scene, Path worldFolder) {
+        VersionProfile profile = VersionRegistry.resolve(targetVersion(scene));
+        return net.worldbinder.scene.ProjectDimensions.all(scene).stream()
+                .mapToInt(scope -> WorldExportModules.forProfile(profile).layouts(new ExportContext(scope, worldFolder, profile)).size()).max().orElse(1);
     }
 
     public static Path overworldFolder(Path worldFolder) {
@@ -136,10 +139,10 @@ public final class WorldExportEngine {
 
     /** The compatibility layouts contain identical chunk coordinates and payloads. Encode/compress only once. */
     private static void mirrorLayout(WorldScene scene,ExportLayoutSpec source,ExportLayoutSpec target,
-                                      StorageProgress progress,int index,int count) throws IOException {
+                                      StorageProgress progress,Share share) throws IOException {
         Files.createDirectories(target.dimensionFolder());
         if(isModernDimensionMirror(target.dimensionFolder()))
-            ExportSavedDataWriter.writeDimensionSavedData(target.dimensionFolder(),targetVersion(scene).effectiveDataVersion());
+            ExportSavedDataWriter.writeDimensionSavedData(target.dimensionFolder(),targetVersion(scene).effectiveDataVersion(),scene);
         Map<Path,Path> copies=new LinkedHashMap<>();
         copyPlan(source.regionFolder(),target.regionFolder(),copies);
         if(target.writeEntities())copyPlan(source.entityFolder(),target.entityFolder(),copies);
@@ -149,8 +152,7 @@ public final class WorldExportEngine {
             Files.copy(entry.getKey(),entry.getValue());copied++;
             if(progress!=null&&(copied%8==0||copied==copies.size())) {
                 double ratio=copied/(double)Math.max(1,copies.size());
-                progress.update(StorageStage.VANILLA_WORLD,Lang.stored("worldbinder.export.progress.mirror",target.label(),copied,copies.size()),
-                        .30D+((index-1+ratio)/Math.max(1,count))*.36D);
+                progress.work(StorageWork.COPY,StorageStage.VANILLA_WORLD,Lang.stored("worldbinder.export.progress.mirror",target.label(),copied,copies.size()),share.at(ratio));
             }
         }
     }
@@ -164,11 +166,11 @@ public final class WorldExportEngine {
     }
 
     private static void writeLayout(WorldScene scene, Map<ChunkKey, ChunkBuilder> chunks, ExportLayoutSpec layout,
-                                    StorageProgress progress, int layoutIndex, int layoutCount, IncrementalChunkIndex index) throws IOException {
+                                    StorageProgress progress, Share scope, IncrementalChunkIndex index) throws IOException {
         Files.createDirectories(layout.dimensionFolder());
         Files.createDirectories(layout.regionFolder());
         if (isModernDimensionMirror(layout.dimensionFolder())) {
-            ExportSavedDataWriter.writeDimensionSavedData(layout.dimensionFolder(), targetVersion(scene).effectiveDataVersion());
+            ExportSavedDataWriter.writeDimensionSavedData(layout.dimensionFolder(), targetVersion(scene).effectiveDataVersion(), scene);
         }
         if (layout.writeEntities() && layout.entityFolder() != null) {
             Files.createDirectories(layout.entityFolder());
@@ -177,80 +179,80 @@ public final class WorldExportEngine {
             Files.createDirectories(layout.poiFolder());
         }
 
-        RegionStorageInfo regionKey = new RegionStorageInfo("worldbinder", Level.OVERWORLD, "chunk");
-        RegionStorageInfo entityKey = new RegionStorageInfo("worldbinder", Level.OVERWORLD, "entities");
-        RegionStorageInfo poiKey = new RegionStorageInfo("worldbinder", Level.OVERWORLD, "poi");
+        int version = targetVersion(scene).effectiveDataVersion();
+        boolean entities = layout.writeEntities() && layout.entityFolder() != null, poi = layout.writePoi() && layout.poiFolder() != null;
+        var regionOutput = new RegionOutput(layout.regionFolder(), index);
+        var entityOutput = entities ? new RegionOutput(layout.entityFolder(), index) : null;
+        var poiOutput = poi ? new RegionOutput(layout.poiFolder(), index) : null;
+        Policies policies = new Policies(scene, version);
+        // Region by region, so each region file is complete once its last chunk arrives.
+        List<ChunkBuilder> ordered = new ArrayList<>(chunks.values());
+        ordered.sort(java.util.Comparator.<ChunkBuilder>comparingInt(c -> c.key.x >> 5).thenComparingInt(c -> c.key.z >> 5));
+        ThreadLocal<LegacyLightCalculator> legacyLight = version < 1952 && chunks.values().stream().anyMatch(c -> c.lightInvalidated)
+                ? ThreadLocal.withInitial(LegacyLightCalculator::new) : null;
+        int[] written = {0};
+        int total = Math.max(1, chunks.size());
+        net.worldbinder.util.BackgroundWork.ordered(ordered, chunk -> {
+            int x = chunk.key.x, z = chunk.key.z;
+            chunk.prepare(scene, version, policies);
+            if (legacyLight != null && chunk.lightInvalidated && chunk.hasBlockSections())
+                chunk.applyLegacyLight(legacyLight.get().compute(x, z, legacyBlocks(scene, chunks, chunk.key, policies)));
+            var encoded = new EncodedChunk(
+                    chunk.hasBlockSections() ? regionOutput.encode(x, z, chunk.toChunkNbt(scene, layout.embedEntitiesInChunks())) : null,
+                    entityOutput == null ? null : entityOutput.encode(x, z, chunk.toEntitiesNbt(scene)),
+                    poiOutput == null || !chunk.hasBlockSections() ? null : poiOutput.encode(x, z, chunk.toPoiNbt(scene)));
+            chunk.release();
+            return encoded;
+        }, encoded -> {
+            if (encoded.blocks != null) regionOutput.add(encoded.blocks);
+            if (encoded.entities != null) entityOutput.add(encoded.entities);
+            if (encoded.poi != null) poiOutput.add(encoded.poi);
+            written[0]++;
+            if (progress != null && (written[0] == total || written[0] % 16 == 0)) progress.work(StorageWork.WORLD, StorageStage.VANILLA_WORLD,
+                    Lang.stored("worldbinder.export.progress.writing_chunks", written[0], total, layout.label()), scope.at(written[0] / (double) total));
+        });
+        regionOutput.finishRegion();
+        if (entityOutput != null) entityOutput.finishRegion();
+        if (poiOutput != null) poiOutput.finishRegion();
+    }
 
-        RegionWriter entityWriter = null;
-        RegionWriter poiWriter = null;
-        try (RegionWriter regionWriter = new RegionWriter(regionKey, layout.regionFolder(), index)) {
-            if (layout.writeEntities() && layout.entityFolder() != null) {
-                entityWriter = new RegionWriter(entityKey, layout.entityFolder(), index);
-            }
-            if (layout.writePoi() && layout.poiFolder() != null) {
-                poiWriter = new RegionWriter(poiKey, layout.poiFolder(), index);
-            }
+    private record EncodedChunk(RegionOutput.Chunk blocks, RegionOutput.Chunk entities, RegionOutput.Chunk poi) {}
 
-            int written = 0;
-            int total = Math.max(1, chunks.size());
-            int version = targetVersion(scene).effectiveDataVersion();
-            Map<String,String> states = new HashMap<>();
-            // Region by region, so each region file is complete (and comparable with the previous revision) once its
-            // last chunk is written.
-            List<ChunkBuilder> ordered = new ArrayList<>(chunks.values());
-            ordered.sort(java.util.Comparator.<ChunkBuilder>comparingInt(c -> c.pos().getRegionX()).thenComparingInt(c -> c.pos().getRegionZ()));
-            long currentRegion = Long.MIN_VALUE;
-            LegacyLightCalculator legacyLight = version < 1952 && chunks.values().stream().anyMatch(c -> c.lightInvalidated) ? new LegacyLightCalculator() : null;
-            for (ChunkBuilder chunk : ordered) {
-                long region = ChunkPos.pack(chunk.pos().getRegionX(), chunk.pos().getRegionZ());
-                if (region != currentRegion) {
-                    regionWriter.finishRegions();
-                    if (entityWriter != null) entityWriter.finishRegions();
-                    if (poiWriter != null) poiWriter.finishRegions();
-                    currentRegion = region;
-                }
-                chunk.prepare(scene, version, states);
-                if (legacyLight != null && chunk.lightInvalidated && chunk.hasBlockSections())
-                    chunk.applyLegacyLight(legacyLight.compute(chunk.key.x, chunk.key.z, legacyBlocks(scene, chunks, chunk.key, version, states)));
-                if(chunk.hasBlockSections())regionWriter.write(chunk.pos(), chunk.toChunkNbt(scene, layout.embedEntitiesInChunks()));
-                if (entityWriter != null) {
-                    entityWriter.write(chunk.pos(), chunk.toEntitiesNbt(scene));
-                }
-                if (poiWriter != null&&chunk.hasBlockSections()) {
-                    poiWriter.write(chunk.pos(), chunk.toPoiNbt(scene));
-                }
-                chunk.release();
-                written++;
-                if (progress != null && (written == total || written % 16 == 0)) {
-                    double ratio = written / (double) total;
-                    double base = 0.30D + ((layoutIndex - 1) / (double) Math.max(1, layoutCount)) * 0.36D;
-                    double span = 0.36D / Math.max(1, layoutCount);
-                    progress.update(StorageStage.VANILLA_WORLD,
-                            Lang.stored("worldbinder.export.progress.writing_chunks", written, total, layout.label()),
-                            base + ratio * span);
-                }
-            }
-        } finally {
-            if (entityWriter != null) {
-                entityWriter.close();
-            }
-            if (poiWriter != null) {
-                poiWriter.close();
-            }
+    /** Share of a project's chunks that belongs to one dimension, so several dimensions fill one progress bar. */
+    private record Share(double from, double to) {
+        double at(double ratio) { return from + (to - from) * ratio; }
+    }
+
+    /** Target states and palette entries, resolved once per export instead of once per block or section. */
+    private static final class Policies {
+        private final WorldScene scene;
+        private final int version;
+        private final Map<String, String> states = new java.util.concurrent.ConcurrentHashMap<>();
+        private final Map<String, Tag> entries = new java.util.concurrent.ConcurrentHashMap<>();
+        private Policies(WorldScene scene, int version) { this.scene = scene; this.version = version; }
+        private String state(String raw) {
+            if (raw == null) return "minecraft:air";
+            String mapped = states.computeIfAbsent(raw, state -> ExportCompatibility.state(scene, state, version));
+            return mapped.isBlank() ? "minecraft:air" : mapped;
         }
+        private Tag entry(String state) { return entries.computeIfAbsent(state, value -> paletteEntry(value, version)); }
     }
 
     /** Exported states of a chunk and its eight neighbours at absolute positions (y 0–255), for {@link LegacyLightCalculator}. */
-    private static LegacyLightCalculator.Blocks legacyBlocks(WorldScene scene, Map<ChunkKey, ChunkBuilder> chunks, ChunkKey center, int version, Map<String, String> mapped) {
+    private static LegacyLightCalculator.Blocks legacyBlocks(WorldScene scene, Map<ChunkKey, ChunkBuilder> chunks, ChunkKey center, Policies policies) {
         int baseX = center.x * 16 - 16, baseZ = center.z * 16 - 16;
         String[] grid = new String[48 * LegacyLightCalculator.HEIGHT * 48];
         for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
             ChunkBuilder neighbour = chunks.get(new ChunkKey(center.x + dx, center.z + dz));
             if (neighbour == null) continue;
-            for (BlockRecord record : neighbour.records) {
-                int x = scene.originX + record.x - baseX, y = scene.originY + record.y, z = scene.originZ + record.z - baseZ;
-                if (x < 0 || x >= 48 || z < 0 || z >= 48 || y < 0 || y >= LegacyLightCalculator.HEIGHT) continue;
-                grid[(x * LegacyLightCalculator.HEIGHT + y) * 48 + z] = mapped.computeIfAbsent(record.state, raw -> ExportCompatibility.state(scene, raw, version));
+            for (var segment : neighbour.records.segments()) {
+                String[] mapped = new String[segment.paletteSize()];
+                for (int i = 0; i < mapped.length; i++) mapped[i] = policies.state(segment.paletteState(i));
+                for (int i = 0; i < segment.size(); i++) {
+                    int x = scene.originX + segment.x(i) - baseX, y = scene.originY + segment.y(i), z = scene.originZ + segment.z(i) - baseZ;
+                    if (x < 0 || x >= 48 || z < 0 || z >= 48 || y < 0 || y >= LegacyLightCalculator.HEIGHT) continue;
+                    grid[(x * LegacyLightCalculator.HEIGHT + y) * 48 + z] = mapped[segment.stateIndex(i)];
+                }
             }
         }
         return (x, y, z) -> grid[((x - baseX) * LegacyLightCalculator.HEIGHT + y) * 48 + (z - baseZ)];
@@ -276,16 +278,26 @@ public final class WorldExportEngine {
             ChunkBuilder builder = chunks.computeIfAbsent(new ChunkKey(snapshot.chunkX, snapshot.chunkZ), ChunkBuilder::new);
             builder.snapshot = snapshot;
         }
-        if (scene.blocks != null) {
-                for (BlockRecord record : scene.blocks) {
-                    int absX = scene.originX + record.x;
-                    int absY = scene.originY + record.y;
-                    int absZ = scene.originZ + record.z;
-                    if (version < 2860 && (absY < 0 || absY > 255)) continue;
-                    ChunkKey key = new ChunkKey(Math.floorDiv(absX, 16), Math.floorDiv(absZ, 16));
-                    chunks.computeIfAbsent(key, ChunkBuilder::new).records.add(record);
-                }
+        for (var segment : BlockList.segments(scene.blocks)) if (version < 2860 && (scene.originY + segment.minY() < 0 || scene.originY + segment.maxY() > 255)) {
+            // Older targets end at y 0–255; the compatibility preview reports everything outside.
+            var kept = new BlockList();
+            for (var part : BlockList.segments(scene.blocks)) {
+                if (scene.originY + part.minY() >= 0 && scene.originY + part.maxY() <= 255) { kept.addSegment(part); continue; }
+                for (int i = 0; i < part.size(); i++) if (scene.originY + part.y(i) >= 0 && scene.originY + part.y(i) <= 255) kept.copy(part, i);
+            }
+            collectBlocks(chunks, kept, scene);
+            return finishChunks(chunks, scene);
         }
+        collectBlocks(chunks, BlockList.of(scene.blocks), scene);
+        return finishChunks(chunks, scene);
+    }
+
+    private static void collectBlocks(Map<ChunkKey, ChunkBuilder> chunks, BlockList blocks, WorldScene scene) {
+        blocks.byChunk(scene.originX, scene.originZ).forEach((key, records) ->
+                chunks.computeIfAbsent(new ChunkKey((int) (long) key, (int) (key >> 32)), ChunkBuilder::new).records = records);
+    }
+
+    private static Map<ChunkKey, ChunkBuilder> finishChunks(Map<ChunkKey, ChunkBuilder> chunks, WorldScene scene) {
         if (scene.entities != null) {
             for (EntityRecord record : scene.entities) {
                 if (record == null) {
@@ -321,11 +333,14 @@ public final class WorldExportEngine {
         private final ChunkKey key;
         private net.worldbinder.scene.ChunkSnapshot snapshot;
         private boolean lightInvalidated;
+        private Policies policies;
         private LegacyLightCalculator.Result legacyLight;
         private final Map<Integer, SectionBuilder> sections = new TreeMap<>();
         private final List<CompoundTag> blockEntities = new ArrayList<>();
         private final List<EntityRecord> entities = new ArrayList<>();
-        private final List<BlockRecord> records = new ArrayList<>();
+        private BlockList records = new BlockList();
+        /** States of this chunk after conversion; index 0 is air. Sections store positions in this list. */
+        private final List<String> palette = new ArrayList<>();
         private final int[] heightmap = new int[16 * 16];
 
         private ChunkBuilder(ChunkKey key) {
@@ -335,66 +350,66 @@ public final class WorldExportEngine {
             }
         }
 
-        private ChunkPos pos() {
-            return new ChunkPos(key.x, key.z);
-        }
-
         private boolean hasBlockSections() {
             return snapshot != null || !records.isEmpty();
         }
 
-        private void prepare(WorldScene scene, int version, Map<String,String> mappedStates) {
+        private void prepare(WorldScene scene, int version, Policies policies) {
             if (snapshot != null && snapshot.sections != null) for (var entry : snapshot.sections.entrySet()) {
                 if (version < 2860 && (entry.getKey() < 0 || entry.getKey() > 15)) continue;
-                sections.computeIfAbsent(entry.getKey(), SectionBuilder::new).original = entry.getValue();
+                section(entry.getKey()).original = entry.getValue();
             }
-            for (BlockRecord record : records) {
-                String mapped = mappedStates.computeIfAbsent(record.state, raw -> ExportCompatibility.state(scene, raw, version));
-                addBlock(scene, scene.originX+record.x, scene.originY+record.y, scene.originZ+record.z, record, mapped, version);
+            this.policies = policies;
+            palette.add("minecraft:air");
+            Map<String, Integer> known = new HashMap<>(Map.of("minecraft:air", 0));
+            int heightOffset = 1 - dimensionMinY(scene, version);
+            for (var segment : records.segments()) {
+                char[] indices = new char[segment.paletteSize()]; boolean[] air = new boolean[indices.length];
+                for (int i = 0; i < indices.length; i++) {
+                    String mapped = policies.state(segment.paletteState(i));
+                    indices[i] = (char) (int) known.computeIfAbsent(mapped, state -> { palette.add(state); return palette.size() - 1; });
+                    air[i] = mapped.equals("minecraft:air") || mapped.equals("minecraft:cave_air") || mapped.equals("minecraft:void_air");
+                }
+                SectionBuilder section = null;
+                for (int i = 0; i < segment.size(); i++) {
+                    int x = scene.originX + segment.x(i) & 15, y = scene.originY + segment.y(i), z = scene.originZ + segment.z(i) & 15, state = segment.stateIndex(i);
+                    if (section == null || section.sectionY != y >> 4) section = section(y >> 4);
+                    section.states[(y & 15) << 8 | z << 4 | x] = indices[state];
+                    if (!air[state]) heightmap[z * 16 + x] = Math.max(heightmap[z * 16 + x], Math.max(0, y + heightOffset));
+                }
+                for (int i = segment.nextBlockEntity(0); i >= 0; i = segment.nextBlockEntity(i + 1)) if (segment.nbt(i) != null && !segment.nbt(i).isBlank())
+                    addBlockEntity(scene, segment.record(i), policies.state(segment.state(i)), version);
             }
             ensureChunkHasAtLeastOneSection();
         }
 
+        private SectionBuilder section(int y) { return sections.computeIfAbsent(y, key -> new SectionBuilder(key, this)); }
+
         private void release() {
             // Keep only references to recorded blocks between layouts; section arrays belong to one chunk.
-            sections.clear(); blockEntities.clear(); java.util.Arrays.fill(heightmap, 0); legacyLight = null;
+            sections.clear(); blockEntities.clear(); palette.clear(); java.util.Arrays.fill(heightmap, 0); legacyLight = null;
         }
 
         /** Computed 1.13 light; adds the empty sections below the highest one so shadows and torch light are stored. */
         private void applyLegacyLight(LegacyLightCalculator.Result light) {
             legacyLight = light;
             int highest = sections.keySet().stream().filter(y -> y >= 0 && y <= 15).max(Integer::compare).orElse(0);
-            for (int y = 0; y <= highest; y++) sections.computeIfAbsent(y, SectionBuilder::new);
+            for (int y = 0; y <= highest; y++) section(y);
         }
 
-        private void addBlock(WorldScene scene, int absX, int absY, int absZ, BlockRecord record, String mapped, int version) {
-            int sectionY = Math.floorDiv(absY, 16);
-            int localX = Math.floorMod(absX, 16);
-            int localY = Math.floorMod(absY, 16);
-            int localZ = Math.floorMod(absZ, 16);
-            sections.computeIfAbsent(sectionY, SectionBuilder::new).set(localX, localY, localZ, mapped);
-            int hmIndex = localZ * 16 + localX;
-            if (!mapped.equals("minecraft:air") && !mapped.equals("minecraft:cave_air") && !mapped.equals("minecraft:void_air")) {
-                int offset = 1-dimensionMinY(scene,version);
-                heightmap[hmIndex] = Math.max(heightmap[hmIndex], Math.max(0, absY + offset));
-            }
-            if (record.hasBlockEntity && record.blockEntityNbt != null && !record.blockEntityNbt.isBlank()
-                    && BlockEntityDataConverter.compatible(ExportCompatibility.id(record.state),ExportCompatibility.id(mapped),version)) {
-                CompoundTag blockEntity = BlockEntityDataConverter.convert(parseCompound(record.blockEntityNbt),version);
-                if (blockEntity != null) {
-                    blockEntity.putInt("x", absX);
-                    blockEntity.putInt("y", absY);
-                    blockEntity.putInt("z", absZ);
-                    blockEntity.putBoolean("keepPacked", false);
-                    var captured = scene.containers.get(net.worldbinder.scene.ContainerRecord.blockKey(absX, absY, absZ));
-                    if (captured != null && captured.type.equals(ExportCompatibility.id(record.state))) {
-                        blockEntity.put("Items", ItemDataConverter.items(captured, version,blockEntity.getList("Items").orElseGet(ListTag::new)));
-                        blockEntity.remove("LootTable"); blockEntity.remove("LootTableSeed");
-                    }
-                    ItemDataConverter.inventoryLists(blockEntity, version);
-                    blockEntities.add(blockEntity);
-                }
-            }
+        private void addBlockEntity(WorldScene scene, BlockRecord record, String mapped, int version) {
+            if (!BlockEntityDataConverter.compatible(ExportCompatibility.id(record.state), ExportCompatibility.id(mapped), version)) return;
+            CompoundTag blockEntity = BlockEntityDataConverter.convert(parseCompound(record.blockEntityNbt), version);
+            if (blockEntity == null) return;
+            int absX = scene.originX + record.x, absY = scene.originY + record.y, absZ = scene.originZ + record.z;
+            blockEntity.putInt("x", absX);
+            blockEntity.putInt("y", absY);
+            blockEntity.putInt("z", absZ);
+            blockEntity.putBoolean("keepPacked", false);
+            var captured = scene.containers.get(net.worldbinder.scene.ContainerRecord.blockKey(absX, absY, absZ));
+            if (captured != null && captured.type.equals(ExportCompatibility.id(record.state))) CapturedContents.block(blockEntity, captured, version);
+            ItemDataConverter.inventoryLists(blockEntity, version);
+            blockEntities.add(blockEntity);
         }
 
         private void addEntity(EntityRecord record) {
@@ -403,7 +418,7 @@ public final class WorldExportEngine {
 
         private void ensureChunkHasAtLeastOneSection() {
             if (sections.isEmpty()) {
-                sections.put(0, new SectionBuilder(0));
+                section(0);
             }
         }
 
@@ -526,15 +541,12 @@ public final class WorldExportEngine {
 
     private static final class SectionBuilder {
         private final int sectionY;
-        private final String[] states = new String[SECTION_SIZE];
+        private final ChunkBuilder chunk;
+        private final char[] states = new char[SECTION_SIZE];
         private net.worldbinder.scene.ChunkSectionData original;
 
-        private SectionBuilder(int sectionY) {
-            this.sectionY = sectionY;
-        }
-
-        private void set(int x, int y, int z, String state) {
-            states[index(x, y, z)] = state == null || state.isBlank() ? "minecraft:air" : state;
+        private SectionBuilder(int sectionY, ChunkBuilder chunk) {
+            this.sectionY = sectionY; this.chunk = chunk;
         }
 
         private CompoundTag toNbt(int dataVersion, boolean retainLight) {
@@ -566,27 +578,21 @@ public final class WorldExportEngine {
         }
 
         private CompoundTag blockStatesNbt(int dataVersion) {
-            Map<String, Integer> paletteIndex = new LinkedHashMap<>();
-            paletteIndex.put("minecraft:air", 0);
-            int[] values = new int[SECTION_SIZE];
-            for (int i = 0; i < SECTION_SIZE; i++) {
-                String state = states[i] == null ? "minecraft:air" : states[i];
-                Integer index = paletteIndex.get(state);
-                if (index == null) {
-                    index = paletteIndex.size();
-                    paletteIndex.put(state, index);
-                }
-                values[i] = index;
-            }
-
-            CompoundTag blockStates = new CompoundTag();
+            int[] section = new int[chunk.palette.size()];
+            java.util.Arrays.fill(section, -1); section[0] = 0;
             ListTag palette = new ListTag();
-            for (String state : paletteIndex.keySet()) {
-                palette.add(paletteEntry(state, dataVersion));
+            palette.add(chunk.policies.entry("minecraft:air"));
+            int[] values = new int[SECTION_SIZE];
+            int size = 1;
+            for (int i = 0; i < SECTION_SIZE; i++) {
+                int state = states[i];
+                if (section[state] < 0) { section[state] = size++; palette.add(chunk.policies.entry(chunk.palette.get(state))); }
+                values[i] = section[state];
             }
+            CompoundTag blockStates = new CompoundTag();
             blockStates.put("palette", palette);
-            if (paletteIndex.size() > 1) {
-                int bits = Math.max(4, bitsFor(paletteIndex.size() - 1));
+            if (size > 1) {
+                int bits = Math.max(4, bitsFor(size - 1));
                 blockStates.putLongArray("data", dataVersion < 2529 ? packContiguous(values, bits) : packValues(values, bits));
             }
             return blockStates;
@@ -597,11 +603,22 @@ public final class WorldExportEngine {
             ListTag palette = new ListTag();
             Map<String, Integer> indices = new LinkedHashMap<>();
             int[] values = new int[SECTION_SIZE];
-            boolean known = original != null && (original.hasFineBiomes() || original.hasBiomes());
-            for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
-                String raw = known ? original.biomeAt(x, y, z) : null;
-                String biome = raw == null ? DEFAULT_BIOME : ExportCompatibility.biome(raw, version);
-                values[(y << 8) | (z << 4) | x] = indices.computeIfAbsent(biome, k -> indices.size());
+            boolean fine = original != null && original.hasFineBiomes(), known = fine || original != null && original.hasBiomes();
+            if (!known) indices.put(DEFAULT_BIOME, 0);
+            else {
+                // Captured palettes are small, so every biome is converted once instead of once per block.
+                String[] source = fine ? original.fineBiomePalette : original.biomes;
+                int[] converted = new int[source.length]; java.util.Arrays.fill(converted, -1); int missing = -1;
+                for (int i = 0; i < SECTION_SIZE; i++) {
+                    int at = fine ? original.fineIndex(i) : (i >> 10) << 4 | (i >> 6 & 3) << 2 | i >> 2 & 3;
+                    int value = at < source.length ? converted[at] : missing;
+                    if (value < 0) {
+                        String raw = at < source.length ? source[at] : null;
+                        value = indices.computeIfAbsent(raw == null ? DEFAULT_BIOME : ExportCompatibility.biome(raw, version), k -> indices.size());
+                        if (at < source.length) converted[at] = value; else missing = value;
+                    }
+                    values[i] = value;
+                }
             }
             for (String biome : indices.keySet()) palette.add(StringTag.valueOf(biome));
             biomes.put("palette", palette);
@@ -623,10 +640,6 @@ public final class WorldExportEngine {
             biomes.put("palette", palette);
             if (indices.size() > 1) biomes.putLongArray("data", packValues(values, bitsFor(indices.size() - 1)));
             return biomes;
-        }
-
-        private static int index(int x, int y, int z) {
-            return (y << 8) | (z << 4) | x;
         }
     }
 
@@ -742,11 +755,7 @@ public final class WorldExportEngine {
         nbt.putBoolean("NoGravity", entity.noGravity);
         nbt.putBoolean("Glowing", entity.glowing);
         nbt.putBoolean("Invisible", entity.invisible);
-        var contents = scene.containers.get(net.worldbinder.scene.ContainerRecord.entityKey(entity.uuid));
-        if (contents != null && contents.type.equals(entity.type)) {
-            nbt.put("Items", ItemDataConverter.items(contents, targetVersion(scene).effectiveDataVersion(),nbt.getList("Items").orElseGet(ListTag::new)));
-            nbt.remove("LootTable"); nbt.remove("LootTableSeed");
-        }
+        CapturedContents.entity(nbt, scene, entity, targetVersion(scene).effectiveDataVersion());
         ItemDataConverter.inventoryLists(nbt, targetVersion(scene).effectiveDataVersion());
         if (targetVersion(scene).effectiveDataVersion() < 4325 && nbt.getIntArray("block_pos").isPresent()) {
             int[] anchor = nbt.getIntArray("block_pos").orElseThrow();
@@ -783,125 +792,5 @@ public final class WorldExportEngine {
             if (shift + bits > 64) packed[index + 1] |= (long) values[i] >>> (64 - shift);
         }
         return packed;
-    }
-
-    /**
-     * Writes chunk payloads into region files. With an incremental index from a previous revision the payloads of the
-     * current region are kept until {@link #finishRegion}; if they equal that revision's region file it is copied,
-     * otherwise written. Without one, chunks are written directly and only their hashes are recorded.
-     */
-    private static final class RegionWriter implements AutoCloseable {
-        private final RegionStorageInfo storageKey;
-        private final Path directory;
-        private final IncrementalChunkIndex index;
-        private final Map<Long, RegionFile> files = new HashMap<>();
-        private final Map<Long, Map<Integer, String>> hashes = new HashMap<>();
-        private final Map<Long, Map<ChunkPos, byte[]>> pending = new HashMap<>();
-
-        private RegionWriter(RegionStorageInfo storageKey, Path directory, IncrementalChunkIndex index) throws IOException {
-            this.storageKey = storageKey;
-            this.directory = directory;
-            this.index = index;
-            Files.createDirectories(directory);
-        }
-
-        private void write(ChunkPos pos, CompoundTag nbt) throws IOException {
-            long key = regionKey(pos);
-            int local = (pos.x() & 31) + (pos.z() & 31) * 32;
-            if (index != null && index.incremental()) {
-                var buffer = new java.io.ByteArrayOutputStream();
-                var hashing = new IncrementalChunkIndex.HashingOutput(buffer);
-                try (DataOutputStream output = new DataOutputStream(hashing)) { NbtIo.write(nbt, output); }
-                hashes.computeIfAbsent(key, k -> new TreeMap<>()).put(local, IncrementalChunkIndex.hex(hashing.digest.digest()));
-                pending.computeIfAbsent(key, k -> new LinkedHashMap<>()).put(pos, buffer.toByteArray());
-                return;
-            }
-            RegionFile file = file(pos);
-            var hashing = new IncrementalChunkIndex.HashingOutput(file.getChunkDataOutputStream(pos));
-            try (DataOutputStream output = new DataOutputStream(hashing)) { NbtIo.write(nbt, output); }
-            hashes.computeIfAbsent(key, k -> new TreeMap<>()).put(local, IncrementalChunkIndex.hex(hashing.digest.digest()));
-        }
-
-        /** Completes every region file touched so far; chunks of a later region must not reopen it. */
-        private void finishRegions() throws IOException {
-            for (Long key : new ArrayList<>(hashes.keySet())) finishRegion(key);
-        }
-
-        private void finishRegion(long key) throws IOException {
-            Map<Integer, String> regionHashes = hashes.remove(key);
-            if (regionHashes == null) return;
-            Path path = path(ChunkPos.unpack(key).x(), ChunkPos.unpack(key).z());
-            Map<ChunkPos, byte[]> payloads = pending.remove(key);
-            if (index == null) { closeFile(key); return; }
-            if (payloads == null) {
-                closeFile(key);
-                index.record(path, regionHashes);
-                index.countWritten();
-                return;
-            }
-            Path previous = index.reusable(path, regionHashes);
-            if (previous != null) {
-                Files.copy(previous, path);
-                index.record(path, regionHashes);
-                index.countReused();
-                return;
-            }
-            RegionFile file = file(payloads.keySet().iterator().next());
-            for (var entry : payloads.entrySet()) {
-                try (DataOutputStream output = file.getChunkDataOutputStream(entry.getKey())) { output.write(entry.getValue()); }
-            }
-            closeFile(key);
-            index.record(path, regionHashes);
-            index.countWritten();
-        }
-
-        private static long regionKey(ChunkPos pos) {
-            return ChunkPos.pack(pos.getRegionX(), pos.getRegionZ());
-        }
-
-        private Path path(int regionX, int regionZ) {
-            return directory.resolve(String.format(Locale.ROOT, "r.%d.%d.mca", regionX, regionZ));
-        }
-
-        private RegionFile file(ChunkPos pos) throws IOException {
-            long key = regionKey(pos);
-            RegionFile existing = files.get(key);
-            if (existing != null) {
-                return existing;
-            }
-            RegionFile created = new RegionFile(storageKey, path(pos.getRegionX(), pos.getRegionZ()), directory, false);
-            files.put(key, created);
-            return created;
-        }
-
-        private void closeFile(long key) throws IOException {
-            RegionFile file = files.remove(key);
-            if (file != null) file.close();
-        }
-
-        @Override
-        public void close() throws IOException {
-            IOException first = null;
-            try {
-                finishRegions();
-            } catch (IOException exception) {
-                first = exception;
-            }
-            for (RegionFile file : files.values()) {
-                try {
-                    file.close();
-                } catch (IOException exception) {
-                    if (first == null) {
-                        first = exception;
-                    } else {
-                        first.addSuppressed(exception);
-                    }
-                }
-            }
-            files.clear();
-            if (first != null) {
-                throw first;
-            }
-        }
     }
 }

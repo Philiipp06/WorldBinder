@@ -127,32 +127,57 @@ public final class IncrementalChunkIndex {
     }
 
     /**
-     * Returns the previous revision's region file when it held exactly these chunk payloads and is still byte for byte
-     * the file WorldBinder wrote (a world opened in Minecraft meanwhile is rewritten, never copied).
+     * One region file of the previous revision. It is used only while it is still byte for byte the file WorldBinder
+     * wrote; a world opened in Minecraft meanwhile is written again, never copied.
      */
-    Path reusable(Path regionFile, Map<Integer, String> hashes) throws IOException {
-        if (previous == null || hashes.isEmpty()) return null;
-        Region old = previous.regions.get(key(regionFile));
-        if (old == null || old.chunks == null || old.file == null || !old.chunks.equals(hashes)) return null;
+    final class PreviousRegion {
+        private final Path file;
+        private final Region region;
+        private byte[] content;
+
+        private PreviousRegion(Path file, Region region) { this.file = file; this.region = region; }
+
+        Path file() { return file; }
+        String fileHash() { return region.file; }
+
+        boolean matches(Map<Integer, String> hashes) { return content() != null && region.chunks.equals(hashes); }
+
+        /** Compression type and compressed bytes of an unchanged chunk, or null when it has to be written again. */
+        byte[] payload(int chunk, String hash) {
+            if (region == null || !hash.equals(region.chunks.get(chunk))) return null;
+            byte[] bytes = content();
+            if (bytes == null || bytes.length < 8192) return null;
+            var buffer = java.nio.ByteBuffer.wrap(bytes);
+            int location = buffer.getInt(chunk * 4), offset = (location >>> 8) * 4096;
+            if (location == 0 || offset < 8192 || offset + 5 > bytes.length) return null;
+            int length = buffer.getInt(offset);
+            if (length < 2 || offset + 4L + length > bytes.length || (bytes[offset + 4] & 128) != 0) return null;
+            return java.util.Arrays.copyOfRange(bytes, offset + 4, offset + 4 + length);
+        }
+
+        private synchronized byte[] content() {
+            if (content == null && region != null) try {
+                byte[] bytes = Files.readAllBytes(file);
+                content = region.file.equals(hex(digest().digest(bytes))) ? bytes : new byte[0];
+            } catch (IOException unreadable) { content = new byte[0]; }
+            return content == null || content.length == 0 ? null : content;
+        }
+    }
+
+    PreviousRegion previousRegion(Path regionFile) {
+        Region old = previous == null ? null : previous.regions.get(key(regionFile));
+        if (old == null || old.chunks == null || old.file == null) return new PreviousRegion(null, null);
         Path file = previousFolder.resolve(key(regionFile)).normalize();
-        if (!file.startsWith(previousFolder.normalize()) || !Files.isRegularFile(file)) return null;
-        return old.file.equals(fileHash(file)) ? file : null;
+        if (!file.startsWith(previousFolder.normalize()) || !Files.isRegularFile(file)) return new PreviousRegion(null, null);
+        return new PreviousRegion(file, old);
     }
 
     /** Records a complete region file of this export with its chunk payload hashes. */
-    void record(Path regionFile, Map<Integer, String> hashes) throws IOException {
+    void record(Path regionFile, Map<Integer, String> hashes, String fileHash) {
         Region region = new Region();
         region.chunks = new TreeMap<>(hashes);
-        region.file = fileHash(regionFile);
+        region.file = fileHash;
         regions.put(key(regionFile), region);
-    }
-
-    static String fileHash(Path file) throws IOException {
-        MessageDigest digest = digest();
-        try (var input = new java.security.DigestInputStream(Files.newInputStream(file), digest)) {
-            input.transferTo(OutputStream.nullOutputStream());
-        }
-        return hex(digest.digest());
     }
 
     void countReused() { reusedRegions++; }

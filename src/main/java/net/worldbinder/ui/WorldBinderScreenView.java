@@ -85,10 +85,13 @@ abstract class WorldBinderScreenView extends net.worldbinder.ui.component.WbScre
     protected Button finalizeRecoveryButton;
     protected Button continueRecoveryButton;
     protected Button saveAsArchiveButton;
+    protected Button revisionsButton;
     protected Button exportPreviewButton;
     protected Button validateSelectedButton;
     protected Button deleteSelectedButton;
     protected int archiveListOffset;
+    protected final java.util.Map<Path, Long> archiveSizes = new java.util.concurrent.ConcurrentHashMap<>();
+    protected List<Path> measuredArchives;
     protected Path pendingDeletePath;
     protected long pendingDeleteMillis;
     protected long nextActivityRefreshMillis;
@@ -343,7 +346,7 @@ protected void drawMapSection(GuiGraphicsExtractor context, int x, int top, int 
 
 protected void drawArchiveSection(GuiGraphicsExtractor context, int x, int top, int width, int mouseX, int mouseY, boolean recoveryOnly) {
         int bottom = WbLayout.contentBottom(top, panelHeight());
-        int actionRows = width < 420 ? 3 : width < 720 ? 3 : 2;
+        int actionRows = archiveActionRows(width);
         int actionsSpace = actionRows * 27 + 18;
         int cardH = Math.max(108, bottom - (top + 70) - actionsSpace);
         drawCard(context, x, top + 70, width, cardH, recoveryOnly ? Lang.text("worldbinder.recovery.sessions") : Lang.text("worldbinder.section.archives"), recoveryOnly ? Lang.text("worldbinder.recovery.sessions.tooltip") : Lang.text("worldbinder.archives.tooltip"), mouseX, mouseY);
@@ -451,11 +454,14 @@ protected void drawAboutSection(GuiGraphicsExtractor context, int x, int top, in
         WbText.drawWrapped(context, font, Lang.string("worldbinder.legal.short_notice"), x + 20, cardY + 232, textW, WbTheme.TEXT_SOFT, 5);
     }
 
+    protected static int archiveActionRows(int width) { return width < 560 ? 3 : 2; }
+    protected static int archiveListBottom(int bottom, int width) { return bottom - archiveActionRows(width) * 27 - 20; }
+
 protected void drawArchiveList(GuiGraphicsExtractor context, int x, int top, int width, boolean recoveryOnly, boolean validationMode) {
         List<Path> scenes = archiveRows(recoveryOnly);
         int bottom = WbLayout.contentBottom(top, panelHeight());
         int listTop = top + 146;
-        int listBottom = bottom - (width < 420 ? 112 : width < 720 ? 104 : 74);
+        int listBottom = archiveListBottom(bottom, width);
         if (scenes.isEmpty()) {
             WbText.drawWrapped(context, font, recoveryOnly ? Lang.string("worldbinder.archive.no_recoveries") : Lang.string("worldbinder.archive.no_archives"), x + 20, listTop, width - 40, WbTheme.TEXT_MUTED, 2);
             WbText.drawWrapped(context, font, Lang.string("worldbinder.archive.folder", net.worldbinder.io.WorldBinderPaths.WORLDS.toAbsolutePath()), x + 20, listTop + 34, width - 40, WbTheme.TEXT_DIM, 3);
@@ -480,11 +486,12 @@ protected void drawArchiveList(GuiGraphicsExtractor context, int x, int top, int
             boolean recovery = library.isRecovery(path);
             WbSelectableList.drawRow(context, x + 18, rowY - 4, width - 36, 17, selected, i % 2 == 0);
             String name = (selected ? "◆ " : "• ") + (recovery ? Lang.string("worldbinder.archive.recovery_tag") : Lang.string("worldbinder.archive.archive_tag")) + path.getFileName();
-            int metaW = width > 460 ? 220 : 0;
+            Long bytes = archiveSizes.get(path);
+            String size = bytes == null ? "" : net.worldbinder.storage.ProjectRevisions.formatBytes(bytes);
+            int metaW = width > 460 ? 220 : 58;
             WbText.drawClipped(context, font, name, x + 28, rowY, width - 56 - metaW, recovery ? WbTheme.WARN : WbTheme.TEXT_SOFT);
-            if (metaW > 0) {
-                WbText.drawClipped(context, font, library.validationLine(path), x + width - metaW - 18, rowY, metaW, WbTheme.TEXT_DIM);
-            }
+            if (metaW > 58) WbText.drawClipped(context, font, library.validationLine(path), x + width - metaW - 18, rowY, metaW - 62, WbTheme.TEXT_DIM);
+            WbText.drawClipped(context, font, size, x + width - 24 - font.width(size), rowY, 58, WbTheme.TEXT_MUTED);
         }
         if (scenes.size() > count) {
             int from = archiveListOffset + 1;

@@ -8,7 +8,11 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.npc.villager.AbstractVillager;
+import net.minecraft.network.protocol.game.ClientboundMerchantOffersPacket;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.AbstractMountInventoryMenu;
+import net.minecraft.world.item.trading.MerchantOffers;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.ChestBlock;
@@ -32,6 +36,10 @@ public final class ContainerCapture {
     private String targetType;
     private boolean ambiguous;
     private int verifiedMenu=-1;
+    private int expected=-1;
+    private final Map<Integer,Integer> data=new TreeMap<>();
+    private AbstractVillager merchant;
+    private int merchantMenu=-1;
     boolean verified(int id){return verifiedMenu==id&&menuId==id;}
     boolean attached(int id){return menuId==id;}
 
@@ -43,13 +51,16 @@ public final class ContainerCapture {
         boolean conflict = menuId < 0 && System.currentTimeMillis() - interactionAt < 3000L && (ambiguous || block != null || entity != null && entity != value);
         clear(); ambiguous = conflict; entity = value; interactionAt = System.currentTimeMillis();
     }
-    void clear() { block = null; entity = null; menuId = -1; items = null; known=null;before.clear();decided=false;recompute=false;menuSlots = List.of(); targetType = null; stateId = -1; ambiguous = false; verifiedMenu=-1; }
+    void clear() { block = null; entity = null; menuId = -1; items = null; known=null;before.clear();decided=false;recompute=false;menuSlots = List.of(); targetType = null; stateId = -1; ambiguous = false; verifiedMenu=-1; expected=-1; data.clear(); merchant=null; merchantMenu=-1; }
 
     void opened(WorldScene scene,Minecraft client, int id) {
         if (ambiguous || client.player == null || client.level == null || System.currentTimeMillis() - interactionAt > 6500L) { clear(); return; }
         AbstractContainerMenu menu = client.player.containerMenu;
         if (menu.containerId != id) { clear(); return; }
         if (block != null) targetType = BuiltInRegistries.BLOCK.getKey(client.level.getBlockState(block).getBlock()).toString();
+        else if (entity instanceof AbstractVillager villager && menu instanceof net.minecraft.world.inventory.MerchantMenu) {
+            clear(); merchant = villager; merchantMenu = id; return;
+        }
         else if (entity instanceof Container) targetType = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString();
         else { clear(); return; }
         MenuType<?> type = menu.getType();
@@ -60,6 +71,25 @@ public final class ContainerCapture {
             if (!(slot.container instanceof Inventory) && !slot.isFake()) indices.add(i);
         }
         if (indices.isEmpty()) { clear(); return; }
+        expected=expectedSlots(targetType);
+        attach(scene,id,indices);
+    }
+
+    /** Horses and other mounts have their own packet, which names the animal; it also opens while riding. */
+    void openedMount(WorldScene scene,Minecraft client,int id,Entity mount) {
+        clear();
+        if (mount == null || client.player == null || client.player.containerMenu.containerId != id
+                || !(client.player.containerMenu instanceof AbstractMountInventoryMenu menu)) return;
+        List<Integer> indices = new ArrayList<>();
+        // Saddle and armor are ordinary equipment, which the server sends to everyone nearby.
+        for (int i = 2; i < menu.slots.size(); i++) if (!(menu.slots.get(i).container instanceof Inventory)) indices.add(i);
+        if (indices.isEmpty()) return;
+        entity = mount; targetType = BuiltInRegistries.ENTITY_TYPE.getKey(mount.getType()).toString();
+        expected = indices.size();
+        attach(scene, id, indices);
+    }
+
+    private void attach(WorldScene scene,int id,List<Integer> indices) {
         menuSlots = indices;
         items=new ArrayList<>(Collections.nCopies(indices.size(),null));known=new boolean[indices.size()];
         manual=scene.captureSettings.manualContainerMerge;strategy=scene.captureSettings.containerStrategy;
@@ -78,6 +108,8 @@ public final class ContainerCapture {
             case "minecraft:hopper", "minecraft:hopper_minecart" -> menu == MenuType.HOPPER;
             case "minecraft:dispenser", "minecraft:dropper" -> menu == MenuType.GENERIC_3x3;
             case "minecraft:brewing_stand" -> menu == MenuType.BREWING_STAND;
+            case "minecraft:crafter" -> menu == MenuType.CRAFTER_3x3;
+            case "minecraft:lectern" -> menu == MenuType.LECTERN;
             default -> false; // Crafting/trading/output slots must never be mistaken for stored inventory.
         };
     }
@@ -103,6 +135,26 @@ public final class ContainerCapture {
         known[index]=true;
         stateId = state;
         commit(scene, client);
+    }
+
+    /** Progress of furnaces and brewing stands, disabled crafter slots, lectern page. Sent after the slots. */
+    void data(WorldScene scene, Minecraft client, int id, int property, int value) {
+        if (id != menuId || items == null || property < 0 || property > 15) return;
+        if (Objects.equals(data.put(property, value), value) || knownSlots() == 0) return;
+        commit(scene, client);
+    }
+
+    void trades(WorldScene scene, Minecraft client, ClientboundMerchantOffersPacket packet) {
+        if (merchant == null || packet.getContainerId() != merchantMenu || client.level == null || scene.captureSettings.excludes(merchant)
+                || scene.selectionBounds != null && !scene.selectionBounds.contains(merchant.getX(), merchant.getY(), merchant.getZ())) return;
+        var ops = client.level.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+        if (!(MerchantOffers.CODEC.encodeStart(ops, packet.getOffers()).getOrThrow() instanceof CompoundTag offers)) return;
+        // Hero of the Village and reputation are discounts for this player, not a property of the villager.
+        for (var raw : offers.getList("Recipes").orElseGet(net.minecraft.nbt.ListTag::new)) if (raw instanceof CompoundTag offer) offer.remove("specialPrice");
+        TradeRecord record = new TradeRecord();
+        record.type = BuiltInRegistries.ENTITY_TYPE.getKey(merchant.getType()).toString();
+        record.offers = offers.toString(); record.level = packet.getVillagerLevel(); record.xp = packet.getVillagerXp(); record.observedAt = System.currentTimeMillis();
+        scene.trades.put(merchant.getUUID().toString(), record);
     }
 
     private boolean stale(int incoming) { return stateId >= 0 && incoming != stateId && ((incoming - stateId) & 32767) > 16384; }
@@ -137,10 +189,9 @@ public final class ContainerCapture {
                 if(scene.selectionBounds==null||scene.selectionBounds.contains(second.getX(),second.getY(),second.getZ()))store(scene,ContainerRecord.blockKey(second.getX(),second.getY(),second.getZ()),record(targetType,27,27));
                 if(complete)verifiedMenu=menuId;
             } else {
-                int expected = expectedSlots(targetType);
                 if (expected == items.size()) {store(scene,ContainerRecord.blockKey(block.getX(),block.getY(),block.getZ()),record(targetType,0,expected));if(complete)verifiedMenu=menuId;}
             }
-        } else if (entity != null && items.size() == expectedSlots(targetType)
+        } else if (entity != null && items.size() == expected
                 &&(scene.selectionBounds==null||scene.selectionBounds.contains(entity.getX(),entity.getY(),entity.getZ()))) {
             if(scene.captureSettings.excludes(entity))return;
             store(scene,ContainerRecord.entityKey(entity.getUUID().toString()),record(targetType,0,items.size()));
@@ -170,7 +221,8 @@ public final class ContainerCapture {
         return switch (type) {
             case "minecraft:furnace", "minecraft:blast_furnace", "minecraft:smoker" -> 3;
             case "minecraft:hopper", "minecraft:hopper_minecart", "minecraft:brewing_stand" -> 5;
-            case "minecraft:dispenser", "minecraft:dropper" -> 9;
+            case "minecraft:dispenser", "minecraft:dropper", "minecraft:crafter" -> 9;
+            case "minecraft:lectern" -> 1;
             default -> -1;
         };
     }
@@ -179,6 +231,7 @@ public final class ContainerCapture {
         ContainerRecord result = new ContainerRecord();
         result.type = type; result.slotCount = size; result.observedAt = System.currentTimeMillis();
         result.knownSlots=new boolean[size];
+        if(!data.isEmpty())result.data=new TreeMap<>(data);
         for (int slot = 0; slot < size; slot++) {
             result.knownSlots[slot]=known[start+slot];
             String encoded = items.get(start + slot);

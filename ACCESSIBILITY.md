@@ -15,7 +15,7 @@ WorldBinder follows the intent of the [Web Content Accessibility Guidelines (WCA
 
 | Area | Supported |
 | ---- | --------- |
-| Minecraft | Fabric: Java Edition 26.1–26.3, Loader 0.19.5+, matching Fabric API. NeoForge: Java Edition 26.3, NeoForge 26.3.0.95+. See the actual [tested-version matrix](docs/1.7.0-validation.md). |
+| Minecraft | Fabric: Java Edition 26.1–26.4.1, Loader 0.19.5+, matching Fabric API. NeoForge: Java Edition 26.3–26.4.1, NeoForge 26.3.0.95+ on 26.3. See the actual [tested versions](docs/1.9.0-validation.md). |
 | Operating systems | Windows, macOS and Linux (everything Minecraft Java Edition supports) |
 | Input | Mouse and keyboard; all main functions also work with the keyboard alone |
 | Languages | English, German and French |
@@ -76,4 +76,4 @@ Please check interface changes against this list before opening a pull request (
 - [Accessibility best practices for your project](https://opensource.guide/accessibility-best-practices-for-your-project/) (Open Source Guides)
 - [Open Source Accessibility toolkit](https://github.com/open-source-accessibility/accessibility-toolkit)
 
-*Platform information updated for WorldBinder 1.7.0, October 2026. The export report now wraps and paginates long details. The last broader accessibility review was for 1.6.2; a complete new accessibility audit is not claimed.*
+*Platform information updated for WorldBinder 1.9.0, December 2026. The export report now wraps and paginates long details. The last broader accessibility review was for 1.6.2; a complete new accessibility audit is not claimed.*

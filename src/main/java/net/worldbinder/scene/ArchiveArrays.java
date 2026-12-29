@@ -11,7 +11,7 @@ public final class ArchiveArrays {
     private static final int MAX_BYTES = 1024 * 1024;
     private ArchiveArrays() {}
     public static GsonBuilder configure(GsonBuilder builder) {
-        return builder.registerTypeAdapter(byte[].class, new TypeAdapter<byte[]>() {
+        return builder.registerTypeAdapterFactory(BlockListCodec.ARCHIVE).registerTypeAdapter(byte[].class, new TypeAdapter<byte[]>() {
             public void write(JsonWriter writer, byte[] bytes) throws IOException { writer.value(encode(bytes)); }
             public byte[] read(JsonReader reader) throws IOException {
                 if (reader.peek() == JsonToken.BEGIN_ARRAY) {

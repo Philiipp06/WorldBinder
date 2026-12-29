@@ -17,7 +17,7 @@ public final class StorageFlow {
         return thread;
     });
 
-    private static final StorageProgress PROGRESS = new StorageProgress();
+    private static final StorageProgress PROGRESS = new StorageProgress(net.worldbinder.io.WorldBinderPaths.BASE.resolve("export_speeds.json"));
 
     private StorageFlow() {}
 
@@ -39,9 +39,10 @@ public final class StorageFlow {
         EXECUTOR.execute(() -> {
             try {
                 Path saved;
-                PROGRESS.update(StorageStage.VALIDATE, net.worldbinder.util.Lang.stored("worldbinder.storage.detail.checking_target"), 0.08D);
+                PROGRESS.update(StorageStage.SNAPSHOT, net.worldbinder.util.Lang.stored("worldbinder.storage.detail.checking_target"), 0.0D);
                 if (sceneArchive) {
-                    PROGRESS.update(StorageStage.METADATA, net.worldbinder.util.Lang.stored("worldbinder.storage.detail.writing_archive"), 0.32D);
+                    PROGRESS.plan(java.util.Map.of(StorageWork.ARCHIVE, 1.7 * StorageWork.units(scene.projectChunkCount(), scene.projectBlockCount())));
+                    PROGRESS.work(StorageWork.ARCHIVE, StorageStage.METADATA, net.worldbinder.util.Lang.stored("worldbinder.storage.detail.writing_archive"), 0.0D);
                     library.save(scene, target);
                     saved = target;
                 } else {

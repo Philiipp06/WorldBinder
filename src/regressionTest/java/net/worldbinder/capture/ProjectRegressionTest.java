@@ -38,8 +38,8 @@ public final class ProjectRegressionTest {
         assertions += LegacyProgressRegression.run(root);
         recoveryOwnership();
         selectionBoundsAndCoverage();
-        scannerQueue();overlayStates();filtersAndSchematics();languageFindings();localizedExportDetails();readbackExclusions();
-        mapsAndLegacy(); chunkReplacement(); multiRangeUpdate(); arrayCompatibility(); compatibilityPreview(); strictReplacements(); markerAngles(); generationOptions(); packProvenance(); cacheFailure(); missingCaches(); exportRoundTrips(); perBlockBiomes(); incrementalExport(); legacyLight(); playerOptIn(); serverLists(); containerStates(); gameRuleCatalog(); changedLighting(); changedPlayerFiles(); failedSave(); corruptExport(); storageProgress();
+        scannerQueue();overlayStates();filtersAndSchematics();configRecovery();placementCommands();staleChunks();packedBlocks();languageFindings();localizedExportDetails();readbackExclusions();
+        mapsAndLegacy(); chunkReplacement(); multiRangeUpdate(); arrayCompatibility(); compatibilityPreview(); strictReplacements(); markerAngles(); generationOptions(); packProvenance(); cacheFailure(); missingCaches(); exportRoundTrips(); assertions+=CapturedDataRegression.run(library,root); assertions+=RevisionRegression.run(library,root); perBlockBiomes(); incrementalExport(); legacyLight(); playerOptIn(); serverLists(); containerStates(); gameRuleCatalog(); changedLighting(); changedPlayerFiles(); failedSave(); corruptExport(); storageProgress();
         Files.writeString(root.resolve("RESULT.txt"), "PASS " + assertions + " assertions; file/data regression only. No in-game acceptance.\n");
         System.out.println("WORLDBINDER_REGRESSION_PASS " + assertions + " assertions; evidence: " + root);
     }
@@ -124,6 +124,123 @@ public final class ProjectRegressionTest {
         check(hot!=committed&&committed.isDone()&&hot.exportError,"A live block-entity metadata failure cannot invalidate the committed snapshot");
     }
 
+    /** A damaged settings file must never cost waypoints or network profiles. */
+    private static void configRecovery()throws Exception{
+        var file=net.worldbinder.io.WorldBinderPaths.CONFIG_FILE;var backup=file.resolveSibling("config.json.bak");
+        var config=new net.worldbinder.config.WorldBinderConfig();var point=new net.worldbinder.config.WorldBinderConfig.MapWaypoint();point.name="Base";config.mapWaypoints.add(point);
+        config.save();config.save();check(Files.isRegularFile(backup)&&!Files.exists(file.resolveSibling("config.json.tmp")),"Saving keeps the previous settings as backup and leaves no temporary file");
+        for(String damaged:List.of("","{\"mapWaypoints\":[{","null")){
+            Files.writeString(file,damaged);var loaded=net.worldbinder.config.WorldBinderConfig.load();
+            check(loaded.mapWaypoints.size()==1&&loaded.mapWaypoints.getFirst().name.equals("Base")&&"worldbinder.chat.config_restored".equals(net.worldbinder.config.WorldBinderConfig.takeLoadNotice()),"Damaged settings are restored from the backup");
+        }
+        try(var files=Files.list(file.getParent())){check(files.anyMatch(f->f.getFileName().toString().startsWith("config.damaged-")),"The damaged settings file is kept");}
+        Files.delete(file);check(net.worldbinder.config.WorldBinderConfig.load().mapWaypoints.size()==1,"A missing settings file is restored from the backup");
+        Files.writeString(file,"{");Files.writeString(backup,"{");check(net.worldbinder.config.WorldBinderConfig.load().mapWaypoints.isEmpty()&&"worldbinder.chat.config_reset".equals(net.worldbinder.config.WorldBinderConfig.takeLoadNotice()),"Defaults are used only when neither file is readable, and this is reported");
+    }
+
+    private static void placementCommands(){
+        var scene=new WorldScene();scene.blocks.add(new BlockRecord(-1,2,3,"minecraft:stone",false,null));scene.blocks.add(new BlockRecord(0,0,0,"minecraft:chest[facing=north]",true,"{Items:[],id:\"minecraft:chest\",x:1,y:2,z:3}"));
+        var at=new net.minecraft.core.BlockPos(10,64,-20);var keep=net.worldbinder.placement.ScenePlacementService.commands(scene,at,false);
+        check(keep.next().equals("setblock 9 66 -17 minecraft:stone keep")&&keep.next().equals("setblock 10 64 -20 minecraft:chest[facing=north]{Items:[]} keep")&&!keep.hasNext(),"Placement keeps existing blocks unless replacing was chosen");
+        check(net.worldbinder.placement.ScenePlacementService.commands(scene,at,true).next().endsWith(" replace"),"Replacing is an explicit choice");
+        placementResults();
+    }
+
+    /** The result comes from the world, not from the number of commands that were sent. */
+    private static void placementResults(){
+        var stone=net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();var air=net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();var dirt=net.minecraft.world.level.block.Blocks.DIRT.defaultBlockState();
+        var scene=new WorldScene();for(int x=0;x<3;x++)scene.blocks.add(new BlockRecord(x,0,0,"minecraft:stone",false,null));scene.blocks.add(new BlockRecord(3,0,0,"minecraft:air",false,null));
+        var outcome=net.worldbinder.placement.PlacementCheck.Outcome.class.getEnumConstants();
+        check(placementResult(scene,false,x->x<3?stone:air).outcome()==outcome[0],"A project that stands in the world is complete");
+        var rejected=placementResult(scene,false,x->air);check(rejected.outcome()==outcome[2]&&rejected.missing()==3&&rejected.placed()==0,"Recorded air does not hide rejected commands");
+        check(placementResult(scene,true,x->dirt).outcome()==outcome[2],"Unchanged old blocks reveal rejected replacing");
+        var kept=placementResult(scene,false,x->x==0?dirt:x<3?stone:air);check(kept.outcome()==outcome[1]&&kept.kept()==1&&kept.placed()==2&&kept.missing()==0,"Occupied positions count as kept, not as missing");
+        var far=placementResult(scene,false,x->x==0?stone:null);check(far.outcome()==outcome[1]&&far.unseen()==2,"Blocks out of view are not claimed");
+        check(placementResult(scene,false,x->null).outcome()==outcome[3],"Without received chunks the result stays unknown");
+        var again=new net.worldbinder.placement.PlacementCheck(placementPlan(scene),false);java.util.function.Function<net.minecraft.core.BlockPos,net.minecraft.world.level.block.state.BlockState> leftover=position->position.getX()==0?stone:air;
+        check(again.prepare(leftover),"A small project is counted within one tick");net.worldbinder.placement.PlacementCheck.Result second=null;for(int tick=0;tick<1000&&second==null;tick++)second=again.tick(leftover);
+        check(second!=null&&second.outcome()==outcome[2]&&second.before()==1,"Blocks of an earlier attempt do not hide rejected commands");
+        var late=new net.worldbinder.placement.PlacementCheck(placementPlan(scene),false);net.worldbinder.placement.PlacementCheck.Result result=null;
+        for(int tick=0;tick<1000&&result==null;tick++){int arrived=tick/80;result=late.tick(position->position.getX()<arrived?stone:air);}
+        check(result!=null&&result.outcome()==outcome[0],"A slow server gets time as long as blocks still arrive");
+    }
+    private static net.worldbinder.placement.ScenePlacementService.Plan placementPlan(WorldScene scene){var zero=net.minecraft.core.BlockPos.ZERO;return new net.worldbinder.placement.ScenePlacementService.Plan(scene,zero,zero,zero);}
+    private static net.worldbinder.placement.PlacementCheck.Result placementResult(WorldScene scene,boolean replace,java.util.function.IntFunction<net.minecraft.world.level.block.state.BlockState> world){
+        var check=new net.worldbinder.placement.PlacementCheck(placementPlan(scene),replace);
+        for(int tick=0;tick<1000;tick++){var result=check.tick(position->world.apply(position.getX()));if(result!=null)return result;}
+        throw new AssertionError("The placement check never ends");
+    }
+
+    private static void staleChunks(){
+        var stone=net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();var air=net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+        var door=net.minecraft.world.level.block.Blocks.OAK_DOOR.defaultBlockState();var open=door.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN,true);
+        var turned=door.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING,net.minecraft.core.Direction.EAST);
+        check(StaleChunks.significant(air,stone)&&StaleChunks.significant(door,turned)&&!StaleChunks.significant(door,open)&&!StaleChunks.significant(stone,stone),"Building work counts as a change, opening a door does not");
+        check(StaleChunks.differs("1-5/aa","1-5/ab")&&!StaleChunks.differs("1-5/aa","1-5/aa")&&!StaleChunks.differs("1-4/aa","1-5/ab")&&!StaleChunks.differs(null,"1-5/ab"),"Fingerprints of another game version prove nothing");
+        var scene=new WorldScene();var snapshot=new net.worldbinder.scene.ChunkSnapshot(3,-2);snapshot.markDone();snapshot.lastScannedAtMillis=1_000;scene.chunkSnapshots.put("3,-2",snapshot);
+        var stale=new StaleChunks();long key=net.minecraft.world.level.ChunkPos.pack(3,-2);long now=100_000;
+        check(!stale.mark(scene,null,9,9,now)&&stale.mark(scene,snapshot,3,-2,now)&&!stale.mark(scene,snapshot,3,-2,now+1)&&snapshot.isStale()&&StaleChunks.count(scene)==1,"Only recorded chunks become outdated, once");
+        check(stale.nextRescan(scene,false,k->true,now+60_000)==null&&stale.nextRescan(scene,true,k->true,now+1_000)==null,"Without the option or before building pauses nothing is recorded again");
+        check(Long.valueOf(key).equals(stale.nextRescan(scene,true,k->true,now+StaleChunks.QUIET_MILLIS+1))&&stale.nextRescan(scene,true,k->true,now+90_000)==null,"A quiet outdated chunk is recorded again once");
+        stale.mark(scene,snapshot,3,-2,now);stale.requestRescan();check(Long.valueOf(key).equals(stale.nextRescan(scene,false,k->true,now)),"The manual rescan does not wait");
+        stale.mark(scene,snapshot,3,-2,now);check(stale.nextRescan(scene,true,k->false,now+60_000)==null&&snapshot.isStale(),"An unloaded chunk keeps its mark");
+        check(net.worldbinder.render.WorldBinderWorldOverlay.state(snapshot,snapshot,false,false)==net.worldbinder.render.WorldBinderWorldOverlay.State.STALE,"The world overlay shows the outdated state");
+    }
+
+    /** Packed block storage, its archive and cache form, and the forms written up to 1.8.1. */
+    private static void packedBlocks()throws Exception{
+        var random=new Random(19);var plain=new ArrayList<BlockRecord>();
+        for(int i=0;i<30_000;i++){
+            boolean data=i%997==0;
+            // Includes jumps far beyond one segment's coordinate range.
+            int far=i%5000==0?random.nextInt(-2_000_000,2_000_000):0;
+            plain.add(new BlockRecord(i%48+far,random.nextInt(-64,320),i/48%48-far,"minecraft:test_"+random.nextInt(i%9000<4500?3:900),data||i%499==0,data?"{n:"+i+"}":null));
+        }
+        var packed=new BlockList(plain);check(same(plain,packed)&&packed.segments().size()>5,"Packed blocks keep order, far coordinates, states and data");
+        var copy=BlockList.copyOf(packed);copy.add(new BlockRecord(1,2,3,"minecraft:stone",false,null));copy.set(5,new BlockRecord(9,9,9,"minecraft:dirt",false,null));copy.remove(17);
+        check(same(plain,packed)&&copy.size()==plain.size()&&copy.get(5).state.equals("minecraft:dirt"),"Copies share storage but never changes");
+        var expected=new ArrayList<>(plain);expected.add(new BlockRecord(1,2,3,"minecraft:stone",false,null));expected.set(5,new BlockRecord(9,9,9,"minecraft:dirt",false,null));expected.remove(17);
+        check(same(expected,copy),"Set, remove and append match a plain list");
+        copy.removeIf(b->b.y<0);expected.removeIf(b->b.y<0);check(same(expected,copy),"Conditional removal matches a plain list");
+        var detached=packed.get(0);detached.state="minecraft:changed";check(!packed.get(0).state.equals("minecraft:changed"),"Returned records are detached copies");
+        int grouped=0;for(var entry:packed.byChunk(-30,70).entrySet())for(var block:entry.getValue()){grouped++;check2(ProjectData.chunkKey(-30+block.x>>4,70+block.z>>4)==entry.getKey());}
+        check(grouped==plain.size()&&packed.byChunk(-30,70).keySet().equals(packed.chunkKeys(-30,70)),"Grouping by chunk loses no block");
+
+        var scene=fixture();scene.blocks=new BlockList(plain);Path archive=root.resolve("packed.json");library.save(scene,archive);
+        check(same(plain,library.read(archive).blocks),"Packed archive restores every block exactly");
+        String text=Files.readString(archive);var tree=com.google.gson.JsonParser.parseString(text).getAsJsonObject();
+        check(tree.get("blocks").isJsonObject()&&tree.get("formatVersion").getAsInt()==WorldScene.FORMAT,"New archives use the packed form");
+        var old=new com.google.gson.JsonArray();for(var block:plain.subList(0,3000))old.add(new com.google.gson.Gson().toJsonTree(block));
+        tree.add("blocks",old);tree.addProperty("formatVersion",4);Files.writeString(archive,tree.toString());
+        check(same(plain.subList(0,3000),library.read(archive).blocks),"Archives with one object per block stay readable");
+        for(String damaged:List.of(text.replaceFirst("\"count\": ?30000","\"count\":29999"),text.replaceFirst("\"parts\": ?\\[\\s*\"....","\"parts\":[\"AAAA"))){
+            check2(!damaged.equals(text));Files.writeString(archive,damaged);boolean refused=false;try{library.read(archive);}catch(java.io.IOException expectedFailure){refused=true;}
+            check(refused,"Damaged packed blocks are refused, not silently shortened");
+        }
+        var cacheRoot=root.resolve("old-cache");Files.createDirectories(cacheRoot);long key=ProjectData.chunkKey(2,-3);
+        Path current;var cache=new net.worldbinder.storage.BlockRecordChunkCache(cacheRoot);try{
+            cache.writeChunk(key,plain.subList(0,2000));check(same(plain.subList(0,2000),cache.readChunk(key)),"Chunk cache restores packed blocks");
+            current=cache.root();
+            Path file;try(var files=Files.walk(current)){file=files.filter(f->f.getFileName().toString().endsWith(".wbcache")).findFirst().orElseThrow();}
+            var bytes=new java.io.ByteArrayOutputStream();try(var out=new java.io.DataOutputStream(bytes)){
+                out.write(Files.readAllBytes(file),0,4);out.writeInt(1);out.writeInt(2);
+                for(var block:List.of(new BlockRecord(1,2,3,"minecraft:stone",true,"{a:1}"),new BlockRecord(-4,5,6,"minecraft:dirt",false,null))){
+                    out.writeInt(block.x);out.writeInt(block.y);out.writeInt(block.z);out.writeBoolean(block.hasBlockEntity);oldString(out,block.state);oldString(out,block.blockEntityNbt);}
+            }
+            Files.write(file,bytes.toByteArray());var restored=cache.readChunk(key);
+            check(restored.size()==2&&restored.get(0).blockEntityNbt.equals("{a:1}")&&restored.get(1).state.equals("minecraft:dirt"),"Chunk caches of an interrupted 1.8.1 session stay readable");
+        }finally{cache.stopWriter();}
+    }
+    private static void oldString(java.io.DataOutputStream out,String value)throws java.io.IOException{
+        if(value==null){out.writeInt(-1);return;}byte[] bytes=value.getBytes(java.nio.charset.StandardCharsets.UTF_8);out.writeInt(bytes.length);out.write(bytes);
+    }
+    private static boolean same(List<BlockRecord> a,List<BlockRecord> b){
+        if(a.size()!=b.size())return false;var other=b.iterator();
+        for(var x:a){var y=other.next();if(x.x!=y.x||x.y!=y.y||x.z!=y.z||!x.state.equals(y.state)||x.hasBlockEntity!=y.hasBlockEntity||!Objects.equals(x.blockEntityNbt,y.blockEntityNbt))return false;}
+        return true;
+    }
+    private static void check2(boolean condition){if(!condition)throw new AssertionError();}
+
     private static void languageFindings()throws Exception{
         var legacy=WorldBinder.GSON.fromJson("{\"errors\":[\"An old error with minecraft:stone\"],\"warnings\":[\"Old warning\"]}",ExportValidationReport.class);
         check(legacy.errors.getFirst().render("de_de").equals("An old error with minecraft:stone"),"Legacy report text remains readable without pretending to translate captured text");
@@ -140,7 +257,7 @@ public final class ProjectRegressionTest {
         check(net.worldbinder.util.Lang.bundle("fr_ca").equals("fr_fr")&&net.worldbinder.util.Lang.bundle("de_at").equals("de_de")&&net.worldbinder.util.Lang.bundle("es_es").equals("en_us")&&net.worldbinder.util.Lang.bundle(null).equals("en_us"),"Regional French/German variants share their catalog; other languages fall back to English");
         var folder=library.saveWorldFolder(scene,root.resolve("bilingual-world"));String readme=Files.readString(folder.resolve("README.md"));
         check(readme.contains("Deutsch")&&readme.contains("English"),"Generated world README provides both supported languages");
-        String text=Files.readString(folder.resolve("worldbinder/export_validation.txt"));check(text.contains("Prüf")&&text.contains("EXPORT FILE READ-BACK")&&!text.contains("worldbinder.finding.")&&!text.contains("\u001eworldbinder:"),"Generated reports contain rendered bilingual findings, never storage tokens or translation keys");
+        String text=Files.readString(folder.resolve("worldbinder/EXPORT_VALIDATION.txt"));check(text.contains("Prüf")&&text.contains("EXPORT FILE READ-BACK")&&!text.contains("worldbinder.finding.")&&!text.contains("\u001eworldbinder:"),"Generated reports contain rendered bilingual findings, never storage tokens or translation keys");
     }
 
     private static void localizedExportDetails() throws Exception {
@@ -250,7 +367,7 @@ public final class ProjectRegressionTest {
         check(scene.projectId.equals(library.read(legacy).projectId),"Legacy archive without createdAt gets a stable identity on repeated reads");
         String oldIdentity=UUID.nameUUIDFromBytes((legacy.toAbsolutePath().normalize()+":"+com.google.gson.JsonParser.parseString(Files.readString(legacy))).getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
         check(scene.projectId.equals(oldIdentity),"Streaming modern archives preserves the pre-existing legacy recovery identity algorithm");
-        check(scene.formatVersion==4 && scene.worldIdentity==null && scene.maps.isEmpty()&&!scene.captureSettings.multiDimension,"Old archive loads with unknown new data and its original dimension boundary");
+        check(scene.formatVersion==WorldScene.FORMAT && scene.worldIdentity==null && scene.maps.isEmpty()&&!scene.captureSettings.multiDimension,"Old archive loads with unknown new data and its original dimension boundary");
         var folder = library.saveWorldFolder(scene,root.resolve("legacy-export")); var report=ExportValidator.validate(scene,folder);
         check(report.filesValid && report.missingMapImages==1 && !report.completeness.equals("COMPLETE_FOR_RECORDED_SCOPE"),"Valid files remain distinct from complete recording");
     }
@@ -576,7 +693,7 @@ public final class ProjectRegressionTest {
     private static void failedSave() throws Exception {
         WorldScene scene=fixture();Path folder=library.saveWorldFolder(scene,root.resolve("transaction"));
         byte[] original=Files.readAllBytes(folder.resolve("worldbinder/worldbinder_archive.json"));
-        scene.blocks.getFirst().state="minecraft:definitely_not_a_real_block";
+        var broken=scene.blocks.getFirst();broken.state="minecraft:definitely_not_a_real_block";scene.blocks.set(0,broken);
         boolean failed=false;try{library.saveWorldFolder(scene,folder);}catch(java.io.IOException expected){failed=true;}
         check(failed && Arrays.equals(original,Files.readAllBytes(folder.resolve("worldbinder/worldbinder_archive.json"))),"Failed export preserves previous project revision byte-for-byte");
         Path archive=root.resolve("atomic.json");scene=fixture();library.save(scene,archive);original=Files.readAllBytes(archive);scene.formatVersion=999;
@@ -596,7 +713,7 @@ public final class ProjectRegressionTest {
         check(progress.elapsedMillis()==elapsed&&progress.progress()==.6,"Failure freezes elapsed time without pretending 100 percent succeeded");
         progress.start(target);progress.finish(target);elapsed=progress.elapsedMillis();Thread.sleep(25);check(progress.elapsedMillis()==elapsed,"Completed duration remains stable while viewing the result");
         var compact=library.saveWorldFolder(scene,root.resolve("compact-archive"));var archived=compact.resolve("worldbinder/worldbinder_archive.json");
-        check(!Files.readString(archived).contains("\n  \"blocks\"")&&library.read(compact).blocks.size()==scene.blocks.size(),"Compact archive keeps the existing schema and survives full deserialize");
+        check(!Files.readString(archived).contains("\n  \"blocks\"")&&library.read(compact).blocks.size()==scene.blocks.size(),"Compact archive survives full deserialize");
         check(ExportValidator.validate(scene,compact).filesValid,"Streaming read-back validates every written layout and auxiliary payload");
         for(String type:List.of("region","entities","poi"))try(var files=Files.list(compact.resolve(type))){
             for(Path file:files.filter(Files::isRegularFile).toList())check(Files.mismatch(file,compact.resolve("dimensions/minecraft/overworld").resolve(type).resolve(file.getFileName()))==-1,"Mirrored "+type+" layouts reuse complete byte-identical region files, not regenerated payloads");

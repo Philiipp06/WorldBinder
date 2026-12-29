@@ -9,7 +9,9 @@ import java.util.Map;
 import java.util.LinkedHashMap;
 
 public final class WorldScene {
-    public int formatVersion = 4;
+    /** 5 stores blocks as compressed palettes; versions up to 4 are converted when they are opened. */
+    public static final int FORMAT = 5;
+    public int formatVersion = FORMAT;
     public String projectId = java.util.UUID.randomUUID().toString();
     /** SHA-256 of the local save path or normalized server address. Never inferred from a display name. */
     public String worldIdentity;
@@ -34,6 +36,12 @@ public final class WorldScene {
     /** Null for roaming projects. A selection remains bounded when resumed after restart. */
     public net.worldbinder.selection.CaptureBounds selectionBounds;
     public Map<String, ContainerRecord> containers = new LinkedHashMap<>();
+    /** Villager and trader offers by entity UUID. */
+    public Map<String, TradeRecord> trades = new LinkedHashMap<>();
+    /** Null when no border was received for this dimension. */
+    public WorldBorderRecord worldBorder;
+    /** Objectives, scores and teams of the whole project in the running game's saved format. */
+    public String scoreboardNbt;
     public Map<Integer, CapturedMap> maps = new LinkedHashMap<>();
     public CapturedPlayer player;
     /** Opt-in roster of other players seen during a server download (tab list and world), keyed by UUID. */
@@ -80,7 +88,7 @@ public final class WorldScene {
     public String chunkCacheFolder;
     public List<Integer> mapIds = new ArrayList<>();
     public List<String> storageNotes = new ArrayList<>();
-    public List<BlockRecord> blocks = new ArrayList<>();
+    public List<BlockRecord> blocks = new BlockList();
     public List<EntityRecord> entities = new ArrayList<>();
     public Map<String, ChunkSnapshot> chunkSnapshots = new LinkedHashMap<>();
 
@@ -111,11 +119,7 @@ public final class WorldScene {
             return 0;
         }
         int count = 0;
-        for (BlockRecord block : blocks) {
-            if (block.hasBlockEntity) {
-                count++;
-            }
-        }
+        for (var segment : BlockList.segments(blocks)) count += segment.blockEntityCount();
         return count;
     }
 

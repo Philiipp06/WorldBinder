@@ -54,7 +54,8 @@ public final class ChunkSectionData {
         biomes = cells;
     }
 
-    private int fineIndex(int i) {
+    /** Palette number of the per-block biome at index y·256 + z·16 + x. */
+    public int fineIndex(int i) {
         return fineBiomes.length == 8192 ? ((fineBiomes[i * 2] & 0xFF) << 8) | (fineBiomes[i * 2 + 1] & 0xFF) : fineBiomes[i] & 0xFF;
     }
 

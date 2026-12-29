@@ -8,6 +8,7 @@ import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.StringTag;
+import net.worldbinder.scene.BlockList;
 import net.worldbinder.scene.BlockRecord;
 import net.worldbinder.scene.WorldScene;
 import net.worldbinder.version.TargetMinecraftVersion;
@@ -73,6 +74,7 @@ final class WorldExportMetadataWriter {
             data.put("GameRules", WorldExportGameRules.legacyRules(scene));
             data.put("WorldGenSettings", worldGenSettings(scene));
             data.put("DragonFight", new CompoundTag());
+            ExportSavedDataWriter.legacyWorldBorder(scene, data);
             data.put("Player", playerNbt(scene));
         }
         data.put("Version", versionInfo(target));
@@ -353,17 +355,18 @@ final class WorldExportMetadataWriter {
         int preferredBlockX = (int) Math.floor(preferredX) - scene.originX;
         int preferredBlockZ = (int) Math.floor(preferredZ) - scene.originZ;
         int preferredBlockY = (int) Math.floor(preferredY) - scene.originY;
-        for (BlockRecord block : scene.blocks) {
-            if (!isSolidSpawnSupport(block)) {
-                continue;
-            }
-            long dx = block.x - preferredBlockX;
-            long dz = block.z - preferredBlockZ;
-            long dy = Math.max(0L, Math.abs(block.y - preferredBlockY) - 8L);
-            long score = dx * dx + dz * dz + dy * dy;
-            if (best == null || score < bestScore || (score == bestScore && block.y > best.y)) {
-                best = block;
-                bestScore = score;
+        for (var segment : BlockList.segments(scene.blocks)) {
+            boolean[] solid = solidSpawnSupport(segment);
+            for (int i = 0; i < segment.size(); i++) {
+                if (!solid[segment.stateIndex(i)]) continue;
+                long dx = segment.x(i) - preferredBlockX;
+                long dz = segment.z(i) - preferredBlockZ;
+                long dy = Math.max(0L, Math.abs(segment.y(i) - preferredBlockY) - 8L);
+                long score = dx * dx + dz * dz + dy * dy;
+                if (best == null || score < bestScore || (score == bestScore && segment.y(i) > best.y)) {
+                    best = segment.record(i);
+                    bestScore = score;
+                }
             }
         }
         return best == null
@@ -378,27 +381,31 @@ final class WorldExportMetadataWriter {
         }
         BlockRecord best = null;
         long bestDistance = Long.MAX_VALUE;
-        for (BlockRecord block : scene.blocks) {
-            if (!isSolidSpawnSupport(block)) {
-                continue;
-            }
-            long dx = block.x;
-            long dz = block.z;
-            long distance = dx * dx + dz * dz;
-            if (best == null || distance < bestDistance || (distance == bestDistance && block.y > best.y)) {
-                best = block;
-                bestDistance = distance;
+        for (var segment : BlockList.segments(scene.blocks)) {
+            boolean[] solid = solidSpawnSupport(segment);
+            for (int i = 0; i < segment.size(); i++) {
+                if (!solid[segment.stateIndex(i)]) continue;
+                long dx = segment.x(i);
+                long dz = segment.z(i);
+                long distance = dx * dx + dz * dz;
+                if (best == null || distance < bestDistance || (distance == bestDistance && segment.y(i) > best.y)) {
+                    best = segment.record(i);
+                    bestDistance = distance;
+                }
             }
         }
         return best;
     }
 
-    private static boolean isSolidSpawnSupport(BlockRecord block) {
-        if (block == null || block.state == null) {
-            return false;
-        }
-        String state = block.state;
-        return !state.contains("minecraft:air")
+    private static boolean[] solidSpawnSupport(BlockList.Segment segment) {
+        boolean[] solid = new boolean[segment.paletteSize()];
+        for (int i = 0; i < solid.length; i++) solid[i] = isSolidSpawnSupport(segment.paletteState(i));
+        return solid;
+    }
+
+    private static boolean isSolidSpawnSupport(String state) {
+        return state != null
+                && !state.contains("minecraft:air")
                 && !state.contains("minecraft:cave_air")
                 && !state.contains("minecraft:void_air")
                 && !state.contains("minecraft:water")

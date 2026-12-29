@@ -51,7 +51,7 @@ public final class WorldBinderExportScreen extends net.worldbinder.ui.component.
         var result=new WorldScene();result.exportSettings=WorldBinder.GSON.fromJson(WorldBinder.GSON.toJson(scene.exportSettings),ExportSettings.class);
         result.targetMinecraftVersion=scene.targetMinecraftVersion;result.minecraftVersion=scene.minecraftVersion;result.originY=scene.originY;
         result.dimension=scene.dimension;result.originX=scene.originX;result.originZ=scene.originZ;result.dimensions=new java.util.LinkedHashMap<>(scene.dimensions);
-        result.blocks=scene.blocks;result.entities=scene.entities;result.chunkSnapshots=scene.chunkSnapshots;result.containers=scene.containers;result.player=scene.player;return result;
+        result.blocks=scene.blocks;result.entities=scene.entities;result.chunkSnapshots=scene.chunkSnapshots;result.containers=scene.containers;result.trades=scene.trades;result.player=scene.player;return result;
     }
 
     private int left() { return (width - panelWidth()) / 2; }

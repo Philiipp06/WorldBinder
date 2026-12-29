@@ -55,6 +55,8 @@ public final class WbTheme {
     public static final int TEXT_DISABLED = 0xFF6C7A8B;
     public static final int OK = 0xFF7FD3A6;
     public static final int WARN = 0xFFFFC27D;
+    /** Recorded, but changed afterwards. */
+    public static final int STALE = 0xFFC79BFF;
     public static final int ERROR = 0xFFFF8A93;
     public static final int INFO = 0xFF94C6FA;
 

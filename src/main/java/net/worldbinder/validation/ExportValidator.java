@@ -3,6 +3,8 @@ package net.worldbinder.validation;
 import net.worldbinder.WorldBinder;
 import net.worldbinder.scene.*;
 import net.worldbinder.export.common.ExportCompatibility;
+import net.worldbinder.storage.StorageStage;
+import net.worldbinder.storage.StorageWork;
 import net.worldbinder.util.Lang;
 import java.io.*;
 import java.nio.file.*;
@@ -17,12 +19,13 @@ public final class ExportValidator {
 
     public static ExportValidationReport validate(WorldScene scene, Path folder, net.worldbinder.storage.StorageProgress progress) {
         scene=net.worldbinder.export.common.DimensionExportView.prepare(net.worldbinder.export.common.ExportFiltering.apply(scene));
-        if(scene.dimensions.isEmpty())return validateDimension(scene,folder,progress);
-        ExportValidationReport result=null;
+        if(scene.dimensions.isEmpty())return validateDimension(scene,folder,steps(progress,0,1));
+        ExportValidationReport result=null;double all=Math.max(1,scene.projectChunkCount()),done=0;
         for(var scope:ProjectDimensions.all(scene)){
             var view=ProjectDimensions.dimensionOnly(scope);view.exportSettings=scene.exportSettings;view.targetMinecraftVersion=scene.targetMinecraftVersion;view.player=scene.player;
             view.filtersApplied=true;view.exportRelightChunks.addAll(scope.exportRelightChunks);
-            var checked=validateDimension(view,folder,progress);
+            double from=Math.min(1,done/all),to=Math.min(1,(done+=scope.chunkSnapshotCount())/all);
+            var checked=validateDimension(view,folder,steps(progress,from,to));
             checked.errors=checked.errors.stream().map(f->Finding.of("worldbinder.dimensions.finding",scope.dimension,f)).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
             checked.warnings=checked.warnings.stream().map(f->Finding.of("worldbinder.dimensions.finding",scope.dimension,f)).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
             if(result==null)result=checked;
@@ -43,9 +46,19 @@ public final class ExportValidator {
         result.status=!result.filesValid?"FAILED":result.warnings.isEmpty()?"OK":"WARNING";
         return result;
     }
-    private static ExportValidationReport validateDimension(WorldScene scene,Path folder,net.worldbinder.storage.StorageProgress progress){
+    /** Maps one dimension's read-back to its share of the project's read-back. */
+    private static WorldReadback.Steps steps(net.worldbinder.storage.StorageProgress progress,double from,double to){
+        if(progress==null)return null;
+        return new WorldReadback.Steps(){
+            @Override public void chunks(int done,int total,double ratio){progress.work(StorageWork.CHECK,StorageStage.VALIDATE,Lang.stored("worldbinder.storage.validation_chunks",done,total),from+(to-from)*ratio);}
+            @Override public void copies(double ratio){progress.work(StorageWork.CHECK_COPIES,StorageStage.VALIDATE,Lang.stored("worldbinder.storage.progress.validate"),from+(to-from)*ratio);}
+        };
+    }
+    private static ExportValidationReport validateDimension(WorldScene scene,Path folder,WorldReadback.Steps steps){
         ExportValidationReport report = new ExportValidationReport();
         report.warnings.addAll(scene.exportNotices);
+        long stale=scene.chunkSnapshots.values().stream().filter(s->s!=null&&s.isStale()).count();
+        if(stale>0)report.warnings.add(Finding.of("worldbinder.finding.stale_chunks",stale));
         if(scene.replaySeekGaps>0)report.warnings.add(Finding.of("worldbinder.replay.seek_gaps",scene.replaySeekGaps));
         if(scene.filterCounts!=null){report.excludedBlocks=scene.filterCounts.blocks();report.excludedBlockEntities=scene.filterCounts.blockEntities();report.excludedEntities=scene.filterCounts.entities();}
         report.exportName = scene.name == null ? folder.getFileName().toString() : scene.name;
@@ -69,7 +82,7 @@ public final class ExportValidator {
         var relight = net.worldbinder.export.common.ExportLightPolicy.invalidatedChunks(scene);
         report.relightChunks = (int) expected.stream().filter(relight::contains).count();
         if (report.relightChunks > 0) report.warnings.add(Finding.of("worldbinder.export.light_recalculation", report.relightChunks));
-        if (report.vanillaWorld) WorldReadback.check(scene, folder, report, expected, relight, progress);
+        if (report.vanillaWorld) WorldReadback.check(scene, folder, report, expected, relight, steps);
         else { report.chunks = report.expectedChunks; report.passed.add(Finding.of("worldbinder.finding.archive_deserialized_vanilla_file_read_back_not_applicable")); }
         report.regionFiles = report.chunks > 0 && report.vanillaWorld;
         report.filesValid = report.errors.isEmpty();
@@ -89,21 +102,26 @@ public final class ExportValidator {
             report.unknownSelectionBlocks=scene.selectionBounds.volume()-net.worldbinder.selection.RecordedCoverage.knownVolume(scene,scene.selectionBounds);
             if(report.unknownSelectionBlocks>0)report.warnings.add(Finding.of("worldbinder.selection.unknown",report.unknownSelectionBlocks));
         }
-        for (BlockRecord block : scene.blocks) {
-            if (isContainer(ExportCompatibility.id(block.state))) {
-                String key = ContainerRecord.blockKey(scene.originX + block.x, scene.originY + block.y, scene.originZ + block.z);
+        long unknownNbt=0;
+        for (var segment : BlockList.segments(scene.blocks)) {
+            for (int i = segment.nextBlockEntity(0); i >= 0; i = segment.nextBlockEntity(i + 1)) if (segment.nbt(i) == null || segment.nbt(i).isBlank()) unknownNbt++;
+            boolean[] container = new boolean[segment.paletteSize()]; boolean any = false;
+            for (int i = 0; i < container.length; i++) any |= container[i] = isContainer(ExportCompatibility.id(segment.paletteState(i)));
+            if (any) for (int i = 0; i < segment.size(); i++) if (container[segment.stateIndex(i)]) {
+                String key = ContainerRecord.blockKey(scene.originX + segment.x(i), scene.originY + segment.y(i), scene.originZ + segment.z(i));
                 ContainerRecord known = scene.containers.get(key);
-                if (known == null || !known.type.equals(ExportCompatibility.id(block.state)) || !known.complete()) report.unknownContainers++;
+                if (known == null || !known.type.equals(ExportCompatibility.id(segment.state(i))) || !known.complete()) report.unknownContainers++;
             }
         }
-        for (EntityRecord entity : scene.entities) if (isContainer(entity.type)) {
+        for (EntityRecord entity : scene.entities) if (isContainer(entity.type) || net.worldbinder.export.common.CapturedContents.carriesChest(entity)) {
             var known=scene.containers.get(ContainerRecord.entityKey(entity.uuid));if(known==null||!known.complete())report.unknownContainers++;
         }
+        long untraded=scene.entities.stream().filter(e->employed(e)&&!scene.trades.containsKey(e.uuid)).count();
+        if(untraded>0)report.warnings.add(Finding.of("worldbinder.finding.trades_unknown",untraded));
         long unknownSlots=scene.containers.values().stream().mapToLong(c->c.slotCount-c.knownCount()).sum();
         if(scene.player!=null&&scene.player.enderChest!=null)unknownSlots+=scene.player.enderChest.slotCount-scene.player.enderChest.knownCount();
         if(unknownSlots>0)report.warnings.add(Finding.of("worldbinder.containers.partial",unknownSlots));
         if(scene.storageNotes.stream().anyMatch(n->n.contains("worldbinder.capture_profile.history")))report.warnings.add(Finding.of("worldbinder.capture_profile.history"));
-        long unknownNbt=scene.blocks.stream().filter(b->b.hasBlockEntity&&(b.blockEntityNbt==null||b.blockEntityNbt.isBlank())).count();
         if(unknownNbt>0)report.warnings.add(Finding.of("worldbinder.finding.value_block_entity_payload_s_unavailable", unknownNbt));
         long unknownEntityNbt=scene.entities.stream().filter(e->e.fullNbt==null||e.fullNbt.isBlank()).count();
         if(unknownEntityNbt>0)report.warnings.add(Finding.of("worldbinder.finding.value_entity_payload_s_unavailable_basic_recorded_attributes_used", unknownEntityNbt));
@@ -143,10 +161,17 @@ public final class ExportValidator {
         return report;
     }
 
+    /** Villagers that have trades; those stay unknown until their menu was opened. */
+    private static boolean employed(EntityRecord entity) {
+        if ("minecraft:wandering_trader".equals(entity.type)) return true;
+        return "minecraft:villager".equals(entity.type) && entity.fullNbt != null && entity.fullNbt.contains("profession:\"minecraft:")
+                && !entity.fullNbt.contains("profession:\"minecraft:none\"") && !entity.fullNbt.contains("profession:\"minecraft:nitwit\"");
+    }
+
     public static boolean isContainer(String id) {
         return id != null && (id.endsWith(":chest") || id.endsWith(":trapped_chest") || id.endsWith(":barrel") || id.endsWith("shulker_box")
                 || id.endsWith(":furnace") || id.endsWith(":blast_furnace") || id.endsWith(":smoker") || id.endsWith(":hopper")
-                || id.endsWith(":dispenser") || id.endsWith(":dropper") || id.endsWith(":brewing_stand") || id.contains("chest_boat")
+                || id.endsWith(":dispenser") || id.endsWith(":dropper") || id.endsWith(":brewing_stand") || id.endsWith(":crafter") || id.contains("chest_boat")
                 || id.contains("chest_raft") || id.endsWith(":chest_minecart") || id.endsWith(":hopper_minecart"));
     }
 

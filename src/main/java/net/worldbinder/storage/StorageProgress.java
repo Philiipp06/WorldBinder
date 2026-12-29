@@ -14,8 +14,15 @@ public final class StorageProgress {
     private final AtomicLong sequence = new AtomicLong();
     private volatile long stoppedAt;
     private volatile StorageStage failureStage=StorageStage.IDLE;
+    private volatile StorageEstimate estimate = new StorageEstimate(java.util.Map.of());
+    private final Path speedFile;
     private volatile Context context = new Context("", "", "", 0, 0, 0, 0, false);
     public record Context(String name, String version, String dimension, int chunks, int blocks, int entities, int maps, boolean disconnected) {}
+
+    public StorageProgress() { this(null); }
+
+    /** @param speedFile where measured speeds are kept between sessions, or null */
+    public StorageProgress(Path speedFile) { this.speedFile = speedFile; }
 
     public void start(Path target) {
         start(target, null, false);
@@ -31,6 +38,7 @@ public final class StorageProgress {
         this.startedAt.set(System.currentTimeMillis());
         this.stoppedAt = 0L;
         this.failureStage=StorageStage.IDLE;
+        this.estimate = new StorageEstimate(StorageEstimate.read(speedFile));
         sequence.incrementAndGet();
         StorageProfiler.startJob();
     }
@@ -42,6 +50,7 @@ public final class StorageProgress {
     }
 
     public void reviewReady() {
+        if (estimate.planned()) StorageEstimate.write(speedFile, estimate.learned(System.nanoTime()));
         update(StorageStage.REVIEW, net.worldbinder.util.Lang.stored("worldbinder.storage.detail.review_ready"), progress);
         stoppedAt = System.currentTimeMillis();
     }
@@ -57,14 +66,25 @@ public final class StorageProgress {
         StorageProfiler.stage(this.stage, this.detail);
     }
 
+    /** Announces how much of every kind of work this job contains. A later, more exact plan keeps the time already measured. */
+    public void plan(java.util.Map<StorageWork, Double> units) { estimate.plan(units); }
+
+    /** Progress inside one planned part of the job; {@code fraction} runs from 0 to 1. */
+    public void work(StorageWork work, StorageStage stage, String detail, double fraction) {
+        estimate.work(work, fraction, System.nanoTime());
+        update(stage, detail, 0.0D);
+    }
+
     public void finish(Path target) {
         this.target = target;
+        if (estimate.planned()) StorageEstimate.write(speedFile, estimate.learned(System.nanoTime()));
         this.stoppedAt = System.currentTimeMillis();
         update(StorageStage.FINISHED, net.worldbinder.util.Lang.stored("worldbinder.storage.detail.export_complete"), 1.0D);
         StorageProfiler.finish(false);
     }
 
     public void fail(String message) {
+        progress();
         this.failureStage=stage;
         this.stoppedAt = System.currentTimeMillis();
         update(StorageStage.FAILED, message, progress);
@@ -75,13 +95,21 @@ public final class StorageProgress {
     public StorageStage failureStage() { return failureStage; }
     public String detail() { return net.worldbinder.util.Lang.resolve(detail); }
     public Path target() { return target; }
-    public double progress() { return progress; }
+    /** Share of the time, not of the steps: half full means half of the time is over. Never runs backwards. */
+    public double progress() {
+        if (isRunning() && estimate.planned()) {
+            double elapsed = elapsedMillis(), total = elapsed + estimate.remainingMillis(System.nanoTime());
+            if (total > 0) progress = Math.max(progress, Math.min(0.99D, elapsed / total));
+        }
+        return progress;
+    }
     public long elapsedMillis() { return startedAt.get() == 0L ? 0L : Math.max(0L, (stoppedAt == 0L ? System.currentTimeMillis() : stoppedAt) - startedAt.get()); }
 
     public long estimatedRemainingMillis() {
         if (!isRunning()) {
             return 0L;
         }
+        if (estimate.planned()) return Math.round(estimate.remainingMillis(System.nanoTime()));
         double current = Math.max(0.0D, Math.min(0.99D, progress));
         long elapsed = elapsedMillis();
         if (elapsed < 1500L || current <= 0.02D) {

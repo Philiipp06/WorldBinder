@@ -7,7 +7,9 @@ import java.util.*;
 public final class RecordedCoverage {
     private RecordedCoverage() {}
     public static boolean known(WorldScene scene,int x,int y,int z) {
-        var snapshot=scene.chunkSnapshots.get((x>>4)+","+(z>>4));
+        return known(scene.chunkSnapshots.get((x>>4)+","+(z>>4)),x,y,z);
+    }
+    public static boolean known(ChunkSnapshot snapshot,int x,int y,int z) {
         if(snapshot==null||!snapshot.isDone())return false;
         if(snapshot.fullChunkColumns){
             if(y>=snapshot.captureMinY&&y<=snapshot.captureMaxY)return true;

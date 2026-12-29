@@ -8,8 +8,8 @@ Security fixes are released for the latest WorldBinder version only. Please upda
 
 | WorldBinder | Minecraft | Supported |
 | ----------- | --------- | --------- |
-| 1.7.x (current development/release line) | Fabric 26.1 – 26.3; NeoForge 26.3 | :white_check_mark: |
-| 1.6.x and older | 26.1 – 26.3 and earlier | :x: |
+| 1.9.x (current development/release line) | Fabric 26.1 – 26.4.1; NeoForge 26.3 – 26.4.1 | :white_check_mark: |
+| 1.8.x and older | 26.1 – 26.4.1 and earlier | :x: |
 
 Only builds downloaded from the official [GitHub releases](https://github.com/Philiipp06/WorldBinder/releases) or the official Modrinth project are supported. Re-uploads on other sites may be modified.
 
@@ -39,7 +39,7 @@ The following are **not** security vulnerabilities and should be reported as nor
 
 Helpful information:
 
-- WorldBinder, Minecraft, Fabric Loader and Fabric API versions, plus other installed mods.
+- WorldBinder, Minecraft and loader versions (plus the Fabric API version on Fabric) and other installed mods.
 - What an attacker needs (a malicious server, a shared archive file, a resource pack …) and what they can achieve.
 - Steps or a minimal file that reproduces the problem. Please do not include real players' private data or content you are not allowed to share.
 - Whether you would like to be credited, and under which name.
@@ -57,4 +57,4 @@ WorldBinder is maintained in spare time, so these are goals, not guarantees. Ple
 
 - Download WorldBinder only from the official GitHub releases or Modrinth.
 - Only open archives, recovery files and exported worlds from people you trust.
-- Captured worlds can contain other players' names, signs, books and builds. Check exports before sharing them.
+- Captured worlds can contain other players' names (also in scoreboards and teams), signs, books and builds. Check exports before sharing them.

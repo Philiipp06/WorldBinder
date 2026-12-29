@@ -105,7 +105,10 @@ providers.gradleProperty("networkModJar").orNull?.let { clientTest.runtimeClassp
 tasks.register<JavaExec>("regressionTest") {
     group = "verification"
     description = "Runs archive, update, export read-back and failure regression checks using Minecraft classes (no in-game claim)."
-    classpath = regressionTest.runtimeClasspath
+    // -PregressionMinecraft=<client.jar:library.jar> runs the same suite on an older release (scripts/qa/check-versions.sh data).
+    val otherMinecraft = providers.gradleProperty("regressionMinecraft").orNull
+    classpath = if (otherMinecraft == null) regressionTest.runtimeClasspath
+        else files(otherMinecraft.split(File.pathSeparator)) + regressionTest.runtimeClasspath.filter { !it.name.startsWith("minecraft-") }
     mainClass.set("net.worldbinder.capture.ProjectRegressionTest")
     workingDir(layout.buildDirectory.dir("regression-runtime"))
     doFirst { workingDir.mkdirs() }
@@ -147,6 +150,17 @@ tasks.register<JavaExec>("exportPerformanceTest") {
     providers.gradleProperty("exportJfr").orNull?.let {
         jvmArgs("-XX:StartFlightRecording=filename=${file(it).absolutePath},settings=profile,dumponexit=true")
     }
+}
+
+tasks.register<JavaExec>("realisticExportBenchmark") {
+    group = "verification"
+    description = "Measures preparation, export, update, recovery and remaining-time accuracy with full-height synthetic terrain."
+    classpath = regressionTest.runtimeClasspath
+    mainClass.set("net.worldbinder.capture.RealisticExportBenchmark")
+    workingDir(layout.buildDirectory.dir("export-performance-runtime"))
+    doFirst { workingDir.mkdirs() }
+    args(providers.gradleProperty("benchmarkChunks").orElse("128").get())
+    jvmArgs("-Xmx4G", "-Djava.awt.headless=true")
 }
 
 loom {
@@ -204,6 +218,14 @@ loom {
             vmArg("-Dfabric.client.gametest")
             vmArg("-Dworldbinder.projectOnly=true")
             if (compatibilityJar != null) vmArg("-Dworldbinder.compatibilityJar=${file(compatibilityJar).name}")
+        }
+        register("galleryClient") {
+            client();source(clientTest);runDir("build/gallery-client")
+            vmArg("-Dfabric.client.gametest")
+            vmArg("-Dworldbinder.galleryControl=${layout.buildDirectory.dir("gallery-control").get().asFile.absolutePath}")
+            vmArg("-Dworldbinder.gallerySeed=${providers.gradleProperty("gallerySeed").orElse("1").get()}")
+            programArg("--width");programArg("1920");programArg("--height");programArg("1080")
+            if(compatibilityJar!=null)vmArg("-Dworldbinder.compatibilityJar=${file(compatibilityJar).name}")
         }
         register("clientTest") {
             client()

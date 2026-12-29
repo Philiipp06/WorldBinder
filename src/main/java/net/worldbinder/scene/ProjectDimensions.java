@@ -41,7 +41,7 @@ public final class ProjectDimensions {
         next.archiveType=frozen.archiveType;next.includesBlockEntityNbt=frozen.includesBlockEntityNbt;next.includesEntityNbt=frozen.includesEntityNbt;
         next.includesMapData=frozen.includesMapData;next.includesStats=frozen.includesStats;next.includesAdvancements=frozen.includesAdvancements;
         next.resourcePackExpected=frozen.resourcePackExpected;next.resourcePackFile=frozen.resourcePackFile;next.resourcePackSource=frozen.resourcePackSource;next.resourcePackSha256=frozen.resourcePackSha256;
-        next.gameRulesNbt=frozen.gameRulesNbt;
+        next.gameRulesNbt=frozen.gameRulesNbt;next.scoreboardNbt=frozen.scoreboardNbt;
         next.seenPlayers=new LinkedHashMap<>(frozen.seenPlayers==null?Map.of():frozen.seenPlayers);
         next.exportSettings=net.worldbinder.WorldBinder.GSON.fromJson(net.worldbinder.WorldBinder.GSON.toJson(frozen.exportSettings),ExportSettings.class);
         next.captureSettings=frozen.captureSettings.copy();

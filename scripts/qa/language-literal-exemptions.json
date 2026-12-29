@@ -17,11 +17,12 @@
     "file": "src/main/java/net/worldbinder/capture/ContainerCapture.java",
     "reason": "Minecraft/Sponge NBT schema field names, not human-readable labels.",
     "values": [
+      "Recipes",
       "Slot"
     ]
   },
   {
-    "file": "src/main/java/net/worldbinder/capture/SceneCaptureService.java",
+    "file": "src/main/java/net/worldbinder/capture/CaptureProjectSaving.java",
     "reason": "Worker thread name for diagnostics.",
     "values": [
       "WorldBinder IO"
@@ -71,7 +72,6 @@
     "file": "src/main/java/net/worldbinder/export/common/WorldExportEngine.java",
     "reason": "Minecraft/Sponge NBT schema field names, not human-readable labels.",
     "values": [
-      "Items",
       "Status",
       "Heightmaps",
       "Entities",
@@ -235,18 +235,19 @@
     "file": "src/main/java/net/worldbinder/validation/WorldReadback.java",
     "reason": "Minecraft/Sponge NBT schema field names, not human-readable labels.",
     "values": [
-      "Data",
-      "Position",
-      "Entities",
-      "Level",
-      "Sections",
-      "Palette",
-      "Items",
-      "Heightmaps",
       "Biomes",
+      "Data",
+      "Entities",
+      "Heightmaps",
+      "Items",
+      "Level",
       "Name",
+      "Offers",
+      "Palette",
       "Pos",
-      "Rotation"
+      "Position",
+      "Rotation",
+      "Sections"
     ]
   },
   {
@@ -318,7 +319,6 @@
     "file": "src/main/java/net/worldbinder/export/SchematicContent.java",
     "reason": "Minecraft/Sponge NBT schema field names, not human-readable labels.",
     "values": [
-      "Items",
       "Pos",
       "Passengers"
     ]
@@ -353,6 +353,70 @@
     "reason": "Compatibility errors when the running Minecraft or Fabric API lacks an expected method; they stop the game before any player-facing state and are logged for developers.",
     "values": [
       "Could not register key mapping "
+    ]
+  },
+  {
+    "file": "src/main/java/net/worldbinder/capture/WorldStateCapture.java",
+    "reason": "Minecraft/Sponge NBT schema field names, not human-readable labels.",
+    "values": [
+      "Name",
+      "Objective",
+      "Objectives",
+      "Score",
+      "Teams"
+    ]
+  },
+  {
+    "file": "src/main/java/net/worldbinder/export/common/CapturedContents.java",
+    "reason": "Minecraft/Sponge NBT schema field names, not human-readable labels.",
+    "values": [
+      "Book",
+      "Career",
+      "Fuel",
+      "Items",
+      "Offers",
+      "Page",
+      "Profession",
+      "Recipes",
+      "Saddle",
+      "Slot"
+    ]
+  },
+  {
+    "file": "src/main/java/net/worldbinder/export/common/ScoreboardConverter.java",
+    "reason": "Minecraft/Sponge NBT schema field names, not human-readable labels.",
+    "values": [
+      "Name",
+      "Objective",
+      "Objectives",
+      "Score",
+      "Teams"
+    ]
+  },
+  {
+    "file": "src/main/java/net/worldbinder/scene/RevisionComparison.java",
+    "reason": "Minecraft/Sponge NBT schema field names, not human-readable labels.",
+    "values": [
+      "Age",
+      "Bees",
+      "Delay",
+      "Items",
+      "Slot"
+    ]
+  },
+  {
+    "file": "src/main/java/net/worldbinder/storage/ProjectRevisions.java",
+    "reason": "Number format with a binary unit.",
+    "values": [
+      "%.0f %s",
+      "%.1f %s"
+    ]
+  },
+  {
+    "file": "src/main/java/net/worldbinder/util/BackgroundWork.java",
+    "reason": "Worker thread name for diagnostics.",
+    "values": [
+      "WorldBinder Worker "
     ]
   }
 ]

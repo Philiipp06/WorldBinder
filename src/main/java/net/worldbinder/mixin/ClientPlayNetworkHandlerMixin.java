@@ -44,6 +44,16 @@ public class ClientPlayNetworkHandlerMixin {
         java.util.Set<Long> chunks=new java.util.HashSet<>();packet.runUpdates((pos,state)->chunks.add(net.minecraft.world.level.ChunkPos.pack(pos.getX()>>4,pos.getZ()>>4)));
         for(long key:chunks){int x=net.minecraft.world.level.ChunkPos.getX(key),z=net.minecraft.world.level.ChunkPos.getZ(key);net.worldbinder.render.MapData.invalidate(x,z);if(WorldBinderClient.capture()!=null)WorldBinderClient.capture().onReplayBlockChange(x,z);}
     }
+    /** Sign texts, banners and similar data; the server also resends unchanged data. */
+    @Inject(method = "handleBlockEntityData", at = @At("HEAD"))
+    private void worldbinder$blockEntityData(ClientboundBlockEntityDataPacket packet, CallbackInfo ci) {
+        var client = net.minecraft.client.Minecraft.getInstance();
+        if (!client.isSameThread() || client.level == null || WorldBinderClient.capture() == null || !WorldBinderClient.capture().isCapturing()) return;
+        var entity = client.level.getBlockEntity(packet.getPos());
+        if (entity != null && !(entity instanceof net.minecraft.world.level.block.entity.TrialSpawnerBlockEntity)
+                && !(entity instanceof net.minecraft.world.level.block.entity.vault.VaultBlockEntity)
+                && !packet.getTag().equals(net.worldbinder.compat.NbtCompat.updateTag(entity, client.level.registryAccess()))) WorldBinderClient.capture().onContentChanged(packet.getPos());
+    }
     @Inject(method = "handleAwardStats", at = @At("RETURN"))
     private void worldbinder$statistics(ClientboundAwardStatsPacket packet, CallbackInfo ci) {
         if (WorldBinderClient.capture() != null) {
@@ -62,6 +72,19 @@ public class ClientPlayNetworkHandlerMixin {
     @Inject(method = "handleContainerSetSlot", at = @At("RETURN"))
     private void worldbinder$slot(ClientboundContainerSetSlotPacket packet, CallbackInfo ci) {
         if (WorldBinderClient.capture() != null) WorldBinderClient.capture().onContainerSlot(packet);
+    }
+    /** Furnace and brewing progress and other menu values. */
+    @Inject(method = "handleContainerSetData", at = @At("RETURN"))
+    private void worldbinder$menuData(ClientboundContainerSetDataPacket packet, CallbackInfo ci) {
+        if (WorldBinderClient.capture() != null) WorldBinderClient.capture().onContainerData(packet);
+    }
+    @Inject(method = "handleMountScreenOpen", at = @At("RETURN"))
+    private void worldbinder$openMount(ClientboundMountScreenOpenPacket packet, CallbackInfo ci) {
+        if (WorldBinderClient.capture() != null) WorldBinderClient.capture().onMountOpened(packet);
+    }
+    @Inject(method = "handleMerchantOffers", at = @At("RETURN"))
+    private void worldbinder$trades(ClientboundMerchantOffersPacket packet, CallbackInfo ci) {
+        if (WorldBinderClient.capture() != null) WorldBinderClient.capture().onMerchantOffers(packet);
     }
     @Inject(method = "handleMapItemData", at = @At("RETURN"))
     private void worldbinder$map(ClientboundMapItemDataPacket packet, CallbackInfo ci) {
@@ -84,7 +107,7 @@ public class ClientPlayNetworkHandlerMixin {
             if (packet instanceof ClientboundLevelChunkWithLightPacket light)
                 WorldBinderClient.capture().onLightPacket(chunk[0], chunk[1], net.worldbinder.compat.PacketAccess.get(light,"lightData","getLightData"));
             WorldBinderClient.capture().onChunkLoadedOrUpdated(chunk[0], chunk[1]);
-            WorldBinderClient.capture().onReplayBlockChange(chunk[0],chunk[1]);
+            WorldBinderClient.capture().onChunkReceived(chunk[0],chunk[1]);
         }
     }
 

@@ -28,6 +28,13 @@ public abstract class ClientWorldMixin {
         }
     }
 
+    /** Reached for predicted and confirmed changes alike, but only when the block really differs. */
+    @Inject(method = "setBlocksDirty", at = @At("HEAD"))
+    private void worldbinder$blockChanged(net.minecraft.core.BlockPos pos, net.minecraft.world.level.block.state.BlockState before,
+                                          net.minecraft.world.level.block.state.BlockState after, CallbackInfo ci) {
+        if (WorldBinderClient.capture() != null) WorldBinderClient.capture().onBlockChanged(pos, before, after);
+    }
+
     @Inject(method = "getMapData", at = @At("HEAD"))
     private void worldbinder$mapState(MapId id, CallbackInfoReturnable<MapItemSavedData> cir) {
         if (WorldBinderClient.capture() != null) {

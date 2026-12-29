@@ -49,6 +49,7 @@ public final class WorldBinderClientTest implements FabricClientGameTest {
         String expansionPhase=System.getProperty("worldbinder.expansionPhase");
         String replayProvider=System.getProperty("worldbinder.replayProvider");
         if(replayProvider!=null)throw new AssertionError("Use the native replay driver without Fabric's tick phaser");
+        if(System.getProperty("worldbinder.galleryControl")!=null){try{GalleryClientTest.run(context);}catch(Exception error){throw new AssertionError(error);}return;}
         if(Boolean.getBoolean("worldbinder.schematicImports")){SchematicImportClientTest.run(context);return;}
         if(expansionPhase!=null){ExpansionClientTest.run(context,expansionPhase);return;}
         if(serverPhase!=null){DedicatedServerClientTest.run(context,serverPhase);return;}
@@ -328,6 +329,7 @@ public final class WorldBinderClientTest implements FabricClientGameTest {
             check(!titleReload.get().isCompletedExceptionally(), "Title-screen resource reload completes");
             WorldBinder.config().reloadDisplayMode = WorldBinderConfig.ReloadDisplayMode.VANILLA;
         });
+        var releaseFeatures = new ReleaseFeatureScenario(featureDriver(context));
         try (var world = context.worldBuilder().create()) {
             context.waitFor(client -> client.player != null && client.level != null);
             world.getServer().runCommand("gamemode survival @a");
@@ -569,10 +571,22 @@ public final class WorldBinderClientTest implements FabricClientGameTest {
             context.takeScreenshot("widget-editor-world-1_6");
             context.setScreen(() -> null);
             CaptureRegressionTest.run(context);
+            releaseFeatures.record();
         }
+        int featureChecks;
+        try { featureChecks = releaseFeatures.openExport(); }
+        catch (Exception error) { throw new AssertionError("Exported world", error); }
         context.runOnClient(client -> { WorldBinder.replaceConfig(new WorldBinderConfig()); WorldBinder.saveConfig(); });
         context.setScreen(TitleScreen::new);
-        WorldBinder.LOGGER.info("WORLDBINDER_CLIENT_TEST_PASSED: configuration, UI, message routing, movement and capture/cache/recovery/export smoke checks");
+        WorldBinder.LOGGER.info("WORLDBINDER_CLIENT_TEST_PASSED: configuration, UI, message routing, movement and capture/cache/recovery/export smoke checks; {} checks of the 1.9.0 data, revisions, outdated chunks and placement", featureChecks);
+    }
+
+    private static FeatureDriver featureDriver(ClientGameTestContext context) {
+        return new FeatureDriver() {
+            @Override public void run(java.util.function.Consumer<Minecraft> action) { context.runOnClient(action::accept); }
+            @Override public void ticks(int count) { context.waitTicks(count); }
+            @Override public AutoCloseable open(java.nio.file.Path world) { return new net.fabricmc.fabric.impl.client.gametest.world.TestWorldSaveImpl(context, world).open(); }
+        };
     }
 
     private static net.minecraft.client.gui.screens.Overlay currentOverlay(Minecraft client) {

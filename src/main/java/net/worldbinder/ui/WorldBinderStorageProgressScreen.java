@@ -98,7 +98,7 @@ public final class WorldBinderStorageProgressScreen extends net.worldbinder.ui.c
             statistic(graphics,x+3*(cardW+gap),statsY,cardW,cardH,"worldbinder.storage.metric.maps",job.maps(),color);
 
             StorageStage workStage=failed?progress.failureStage():progress.stage();
-            int phaseY=top+(l.compact()?112:149),phase=workStage==StorageStage.VALIDATE&&progress.progress()<.16D?0:phase(workStage);
+            int phaseY=top+(l.compact()?112:149),phase=phase(workStage);
             phase(graphics,x,phaseY,cardW,0,phase,"worldbinder.storage.phase.prepare",color);
             phase(graphics,x+cardW+gap,phaseY,cardW,1,phase,"worldbinder.storage.phase.archive",color);
             phase(graphics,x+2*(cardW+gap),phaseY,cardW,2,phase,"worldbinder.storage.phase.world",color);

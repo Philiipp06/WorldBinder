@@ -80,7 +80,11 @@
       "worldbinder.time.seconds": "%s s",
       "worldbinder.generated.map.model_chunks": "Chunks: %s (%s)",
       "worldbinder.direction.south_west": "SW",
-      "worldbinder.direction.north_west": "NW"
+      "worldbinder.direction.north_west": "NW",
+      "worldbinder.finding.scoreboard_value": "Scoreboard: %s",
+      "worldbinder.revisions.row": "Rev. %s · %s",
+      "worldbinder.revisions.row_help": "%s\n%s",
+      "worldbinder.compare.block_line": "%s: +%s −%s"
     }
   },
   {

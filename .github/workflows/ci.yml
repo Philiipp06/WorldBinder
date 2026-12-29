@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    paths-ignore: ["**.md", "docs/**", "Publish/**", ".github/ISSUE_TEMPLATE/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and data checks
+    # Pull requests from this repository are already covered by their push.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 25, cache: gradle }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, package-manager-cache: false }
+      - name: Build both loaders, check languages and version, run the regression suite
+        run: sh gradlew build :neoforge:build regressionTest --console=plain
+      - name: Compile the in-game tests
+        run: sh gradlew compileClientTestJava :neoforge:compileRuntimeTestJava --console=plain
+      - name: Link the Fabric jar against every supported Minecraft version
+        run: bash scripts/qa/check-versions.sh fabric 26.1 26.1.1 26.1.2 26.2 26.3 26.4 26.4.1
+      # The checks do not depend on this copy: a full artifact storage must not fail the build.
+      - uses: actions/upload-artifact@v6
+        continue-on-error: true
+        with:
+          name: worldbinder-jars
+          path: |
+            build/libs/worldbinder-*-fabric.jar
+            neoforge/build/libs/worldbinder-*-neoforge.jar
+          if-no-files-found: error
+          retention-days: 7
+
+  large-project:
+    name: Large project and older game classes
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 25, cache: gradle }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, package-manager-cache: false }
+      - name: Run the regression suite on older Minecraft versions
+        run: bash scripts/qa/check-versions.sh data 26.1 26.2 26.3
+      - name: Save 10,000 chunks and continue in a new process
+        run: |
+          sh gradlew largeProjectTest --console=plain
+          sh gradlew largeProjectRestartTest --console=plain
+      - name: Export 256 chunks twice and print the timings
+        run: sh gradlew exportPerformanceTest -PbenchmarkChunks=256 --console=plain
+
+  neoforge:
+    name: NeoForge versions
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 25, cache: gradle }
+      - name: Build the NeoForge jar
+        run: sh gradlew :neoforge:assemble --console=plain
+      - name: Compile against every supported release and link the packaged jar
+        run: bash scripts/qa/check-versions.sh neoforge 26.3.0.95 26.4.0.5-beta 26.4.0.34-beta 26.4.1.4-beta

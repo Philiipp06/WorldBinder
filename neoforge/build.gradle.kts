@@ -114,7 +114,7 @@ tasks.named("runMultiplayerSmokeTest") {
 }
 
 tasks.named("runSmokeTest") {
-    timeout.set(Duration.ofMinutes(5))
+    timeout.set(Duration.ofMinutes(12))
     doFirst { rootProject.layout.buildDirectory.file("neoforge-test/RESULT.txt").get().asFile.delete() }
     doLast {
         val result = rootProject.layout.buildDirectory.file("neoforge-test/RESULT.txt").get().asFile

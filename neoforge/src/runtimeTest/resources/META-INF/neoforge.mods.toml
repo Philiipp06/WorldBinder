@@ -3,7 +3,7 @@ loaderVersion="[4,)"
 license="MIT"
 [[mods]]
 modId="worldbinder_qa"
-version="1.7.0"
+version="1.9.0"
 displayName="WorldBinder local runtime QA"
 [[mixins]]
 config="worldbinder_qa.mixins.json"

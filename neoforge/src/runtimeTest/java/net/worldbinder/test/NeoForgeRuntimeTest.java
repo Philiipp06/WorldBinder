@@ -157,14 +157,30 @@ public final class NeoForgeRuntimeTest {
                     check(ExportValidator.validate(scene,folder).filesValid,"NeoForge capture/archive/export/read-back roundtrip");
                     Path recovery=net.worldbinder.scene.RecoveryProjects.folder(WorldBinderPaths.RECOVERY_ROOT,scene).resolve("worldbinder/worldbinder_archive.json");
                     check(Files.isRegularFile(recovery),"NeoForge recorded a background recovery snapshot while capturing");
-                    Files.writeString(WorldBinderPaths.GAME_DIR.resolve("RESULT.txt"),"PASS NeoForge "+net.neoforged.fml.ModList.get().getModContainerById("neoforge").map(c->c.getModInfo().getVersion().toString()).orElse("?")+" / Minecraft "+net.minecraft.SharedConstants.getCurrentVersion().name()+": native world load, packet capture, container slots, original biomes/light, keybindings, map/HUD and 24 movement settings; real speed, high-jump and double-jump flight physics; resource reload; archive/export read-back. Exhaustive 24-tool combinations and external-server/manual visual review remain separate.\n");
-                    WorldBinder.LOGGER.info("WORLDBINDER_NEOFORGE_RUNTIME_PASS");stage=99;client.stop();
+                    stage=99;releaseFeatures(client);
                 }
             }
         }catch(Throwable error){
             try{Files.writeString(WorldBinderPaths.GAME_DIR.resolve("RESULT.txt"),"FAIL stage "+stage+": "+error);}catch(Exception ignored){}
             WorldBinder.LOGGER.error("WORLDBINDER_NEOFORGE_RUNTIME_FAIL stage "+stage,error);stage=99;client.stop();
         }
+    }
+    /** The shared scenario waits between its steps, so it cannot run inside the game's own tick. */
+    private static void releaseFeatures(Minecraft client){
+        Thread.ofPlatform().daemon().name("WorldBinder-Release-Features").start(()->{
+            try{
+                var driver=FeatureDriver.of(new NativeClientContext());var scenario=new ReleaseFeatureScenario(driver);
+                scenario.record();
+                driver.run(Minecraft::disconnectWithSavingScreen);
+                driver.until("closed source world",900,c->c.level==null&&c.getSingleplayerServer()==null);
+                int checks=scenario.openExport();
+                Files.writeString(WorldBinderPaths.GAME_DIR.resolve("RESULT.txt"),"PASS NeoForge "+net.neoforged.fml.ModList.get().getModContainerById("neoforge").map(c->c.getModInfo().getVersion().toString()).orElse("?")+" / Minecraft "+net.minecraft.SharedConstants.getCurrentVersion().name()+": native world load, packet capture, container slots, original biomes/light, keybindings, map/HUD and 24 movement settings; real speed, high-jump and double-jump flight physics; resource reload; archive/export read-back; "+checks+" checks of the 1.9.0 data, revisions, outdated chunks, menus and placement. Exhaustive 24-tool combinations and external-server/manual visual review remain separate.\n");
+                WorldBinder.LOGGER.info("WORLDBINDER_NEOFORGE_RUNTIME_PASS");
+            }catch(Throwable error){
+                try{Files.writeString(WorldBinderPaths.GAME_DIR.resolve("RESULT.txt"),"FAIL release features: "+error);}catch(Exception ignored){}
+                WorldBinder.LOGGER.error("WORLDBINDER_NEOFORGE_RUNTIME_FAIL release features",error);
+            }finally{client.execute(client::stop);}
+        });
     }
     private static int hudFrames;
     /** Counts real calls of the HUD layer that NeoForge draws, whichever registration API this build has. */

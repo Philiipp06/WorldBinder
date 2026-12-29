@@ -12,7 +12,32 @@ import java.util.HashSet;
 import java.util.StringJoiner;
 
 public final class BlockStateStrings {
+    /** Properties that change by themselves or by walking past; they are no building work. */
+    public static final java.util.Set<String> PASSING_PROPERTIES = java.util.Set.of("age", "power", "powered", "lit", "triggered", "moisture", "distance",
+            "stage", "enabled", "disarmed", "occupied", "open", "extended", "level", "honey_level", "snowy", "attached", "unstable",
+            "shrieking", "sculk_sensor_phase", "crafting", "trial_spawner_state", "vault_state", "ominous", "signal_fire", "hatch",
+            "in_wall", "locked", "has_record", "dusted", "active", "natural", "creaking_heart_state");
+
     private BlockStateStrings() {
+    }
+
+    /** The recorded state without {@link #PASSING_PROPERTIES}; needs no registry, so it also reads states of other versions. */
+    public static String lasting(String state) {
+        int start = state.indexOf('[');
+        if (start < 0 || !state.endsWith("]")) return state;
+        StringJoiner kept = new StringJoiner(",", "[", "]");
+        boolean any = false;
+        for (String property : state.substring(start + 1, state.length() - 1).split(",")) {
+            int equals = property.indexOf('=');
+            if (equals > 0 && PASSING_PROPERTIES.contains(property.substring(0, equals).trim())) continue;
+            kept.add(property); any = true;
+        }
+        return any ? state.substring(0, start) + kept : state.substring(0, start);
+    }
+
+    public static String blockId(String state) {
+        int start = state.indexOf('[');
+        return start < 0 ? state : state.substring(0, start);
     }
 
     public static String toCommandString(BlockState state) {

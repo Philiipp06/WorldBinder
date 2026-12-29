@@ -3,12 +3,13 @@ package net.worldbinder.config;
 import net.worldbinder.WorldBinder;
 import net.worldbinder.io.WorldBinderPaths;
 import net.worldbinder.ui.component.WbTheme;
+import net.worldbinder.util.SafeFiles;
 import net.worldbinder.version.TargetMinecraftVersion;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
 import java.nio.file.Files;
+import java.nio.file.Path;
 
 public final class WorldBinderConfig {
     public enum MessageMode {
@@ -212,6 +213,8 @@ public final class WorldBinderConfig {
     public int maxArchiveWorkMs = 12;
     public boolean serverSafetyMode = true;
     public boolean autoSaveOnDisconnect = true;
+    /** Records a chunk again when its blocks changed after the capture. */
+    public boolean autoRescanStaleChunks = false;
     public net.worldbinder.scene.CaptureSettings captureDefaults = new net.worldbinder.scene.CaptureSettings();
     public boolean autoCaptureOnJoin;
     public java.util.Map<String,net.worldbinder.scene.NetworkProfile> networkProfiles=new java.util.LinkedHashMap<>();
@@ -241,10 +244,15 @@ public final class WorldBinderConfig {
     public boolean exportMaps = true;
     public boolean exportAdvancements = true;
     public boolean exportStats = true;
+    /** Record objectives, scores and teams that the server shows. */
+    public boolean captureScoreboard = true;
+    public boolean captureWorldBorder = true;
     public boolean exportMetadata = true;
     public boolean zipWorldExport = false;
     /** Copy unchanged region files from the newest earlier export of the same project instead of writing them again. */
     public boolean incrementalWorldExport = true;
+    /** Newest exported worlds of a project to keep after a capture; 0 keeps all. Worlds that were opened always stay. */
+    public int keepRevisions = 0;
     public boolean confirmExistingWorld = true;
 
     public int bossbarScalePercent = 100;
@@ -286,35 +294,66 @@ public final class WorldBinderConfig {
     public String languageMode = "system";
 
 
+    private static final Path BACKUP_FILE = WorldBinderPaths.CONFIG_FILE.resolveSibling("config.json.bak");
+    /** What {@link #load()} had to repair; shown to the player once a world is open. */
+    private static String loadNotice;
+
     public static WorldBinderConfig load() {
         WorldBinderPaths.ensureBaseFolders();
-        if (!Files.exists(WorldBinderPaths.CONFIG_FILE)) {
-            WorldBinderConfig config = new WorldBinderConfig();
-            config.save();
-            return config;
-        }
-
-        try (Reader reader = Files.newBufferedReader(WorldBinderPaths.CONFIG_FILE)) {
-            com.google.gson.JsonObject json = com.google.gson.JsonParser.parseReader(reader).getAsJsonObject();
-            WorldBinderConfig config = WorldBinder.GSON.fromJson(json, WorldBinderConfig.class);
-            if (config != null && !json.has("messageMode")) {
-                boolean chat = json.has("showDetailedChatFeedback") && json.get("showDetailedChatFeedback").getAsBoolean();
-                boolean toast = !json.has("showNotifications") || json.get("showNotifications").getAsBoolean();
-                config.messageMode = chat ? (toast ? MessageMode.CHAT_AND_TOAST : MessageMode.CHAT)
-                        : (toast ? MessageMode.TOAST : MessageMode.NONE);
-            }
-            return config == null ? new WorldBinderConfig() : config.normalized();
+        boolean present = Files.exists(WorldBinderPaths.CONFIG_FILE);
+        if (present) try {
+            return read(WorldBinderPaths.CONFIG_FILE);
         } catch (Exception exception) {
-            WorldBinder.LOGGER.warn("Failed to load WorldBinder config. Falling back to defaults.", exception);
-            return new WorldBinderConfig();
+            WorldBinder.LOGGER.warn("WorldBinder config is unreadable; trying its backup", exception);
+            keepDamaged();
         }
+        // A crash between two moves can leave only the backup.
+        if (Files.exists(BACKUP_FILE)) try {
+            WorldBinderConfig restored = read(BACKUP_FILE);
+            SafeFiles.write(WorldBinderPaths.CONFIG_FILE, WorldBinder.GSON.toJson(restored), null);
+            loadNotice = "worldbinder.chat.config_restored";
+            return restored;
+        } catch (Exception exception) {
+            WorldBinder.LOGGER.warn("WorldBinder config backup is unreadable", exception);
+        }
+        if (present) loadNotice = "worldbinder.chat.config_reset";
+        WorldBinderConfig config = new WorldBinderConfig();
+        config.save();
+        return config;
+    }
+
+    /** Language key of a repaired or reset configuration, reported once. */
+    public static String takeLoadNotice() {
+        String notice = loadNotice;
+        loadNotice = null;
+        return notice;
+    }
+
+    /** Waypoints and network profiles in a damaged file may still be readable by hand, so it is never discarded. */
+    private static void keepDamaged() {
+        String time = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"));
+        try { SafeFiles.replace(WorldBinderPaths.CONFIG_FILE, WorldBinderPaths.CONFIG_FILE.resolveSibling("config.damaged-" + time + ".json")); }
+        catch (IOException exception) { WorldBinder.LOGGER.warn("Could not set the damaged WorldBinder config aside", exception); }
+    }
+
+    private static WorldBinderConfig read(Path file) throws IOException {
+        com.google.gson.JsonObject json;
+        try (Reader reader = Files.newBufferedReader(file)) { json = com.google.gson.JsonParser.parseReader(reader).getAsJsonObject(); }
+        WorldBinderConfig config = WorldBinder.GSON.fromJson(json, WorldBinderConfig.class);
+        if (!json.has("messageMode")) {
+            boolean chat = json.has("showDetailedChatFeedback") && json.get("showDetailedChatFeedback").getAsBoolean();
+            boolean toast = !json.has("showNotifications") || json.get("showNotifications").getAsBoolean();
+            config.messageMode = chat ? (toast ? MessageMode.CHAT_AND_TOAST : MessageMode.CHAT)
+                    : (toast ? MessageMode.TOAST : MessageMode.NONE);
+        }
+        return config.normalized();
     }
 
     public void save() {
         normalized();
         WorldBinderPaths.ensureBaseFolders();
-        try (Writer writer = Files.newBufferedWriter(WorldBinderPaths.CONFIG_FILE)) {
-            WorldBinder.GSON.toJson(this, writer);
+        try {
+            SafeFiles.write(WorldBinderPaths.CONFIG_FILE, WorldBinder.GSON.toJson(this), BACKUP_FILE);
         } catch (IOException exception) {
             WorldBinder.LOGGER.error("Failed to save WorldBinder config", exception);
         }
@@ -661,6 +700,7 @@ public final class WorldBinderConfig {
         if (defaultArchiveName == null || defaultArchiveName.isBlank()) {
             defaultArchiveName = "worldbinder_export";
         }
+        keepRevisions = Math.max(0, Math.min(1_000, keepRevisions));
         targetMinecraftVersion = TargetMinecraftVersion.normalize(targetMinecraftVersion);
         if (gameRulesOverride == null) {
             gameRulesOverride = "";

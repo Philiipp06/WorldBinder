@@ -2,6 +2,8 @@ package net.worldbinder.storage;
 
 import net.minecraft.world.level.ChunkPos;
 import net.worldbinder.WorldBinder;
+import net.worldbinder.scene.BlockList;
+import net.worldbinder.scene.BlockListCodec;
 import net.worldbinder.scene.BlockRecord;
 import net.worldbinder.util.Lang;
 
@@ -16,7 +18,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.LinkedHashSet;
@@ -27,12 +28,12 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.LongPredicate;
 import java.util.stream.Stream;
 
 public final class BlockRecordChunkCache {
     private static final int MAGIC = 0x57424348;
-    private static final int VERSION = 1;
+    /** 1: one full record per block (up to 1.8.1, still readable). 2: compressed palettes, see BlockListCodec. */
+    private static final int VERSION = 2;
     private static final int MAX_RECORDS_PER_CHUNK = 16 * 16 * 4096;
     private static final int MAX_STRING_BYTES = 8 * 1024 * 1024;
 
@@ -74,11 +75,9 @@ public final class BlockRecordChunkCache {
 
     public void writeChunk(long key, List<BlockRecord> records) throws IOException {
         if (records == null) throw new net.worldbinder.validation.FindingIOException(net.worldbinder.validation.Finding.of("worldbinder.error.missing_chunk_payload"));
-        List<BlockRecord> valid = new ArrayList<>(records.size());
-        for (BlockRecord record : records) {
-            if (record == null || record.state == null || record.state.isBlank()) throw new net.worldbinder.validation.FindingIOException(net.worldbinder.validation.Finding.of("worldbinder.error.invalid_chunk_block_record"));
-            valid.add(copyRecord(record));
-        }
+        for (BlockList.Segment segment : BlockList.segments(records)) for (int i = 0; i < segment.paletteSize(); i++)
+            if (segment.paletteState(i) == null || segment.paletteState(i).isBlank()) throw new net.worldbinder.validation.FindingIOException(net.worldbinder.validation.Finding.of("worldbinder.error.invalid_chunk_block_record"));
+        BlockList valid = BlockList.copyOf(records);
 
         Files.createDirectories(root);
         scheduledChunks.add(key);
@@ -134,42 +133,33 @@ public final class BlockRecordChunkCache {
         }
     }
 
-    public List<BlockRecord> readChunk(long key) throws IOException {
+    public BlockList readChunk(long key) throws IOException {
         flushWrites();
         return readChunkWithoutFlush(key);
+    }
+
+    /** Every committed chunk, read in parallel after pending writes are finished. */
+    public Map<Long,List<BlockRecord>> readAll(java.util.function.IntConsumer progress) throws IOException {
+        return readKeys(chunkKeys(), progress);
+    }
+
+    private Map<Long,List<BlockRecord>> readKeys(Set<Long> keys, java.util.function.IntConsumer progress) throws IOException {
+        Map<Long,List<BlockRecord>> result=new java.util.LinkedHashMap<>();
+        net.worldbinder.util.BackgroundWork.ordered(keys,key->Map.entry(key,readChunkWithoutFlush(key)),entry->{
+            result.put(entry.getKey(),entry.getValue());
+            if(progress!=null)progress.accept(result.size());
+        });
+        return result;
     }
 
     /** Writer-queue barrier: later captures may continue, but cannot overwrite this recovery snapshot's payloads. */
     public CompletableFuture<Map<Long,List<BlockRecord>>> snapshotAsync() {
         Set<Long> keys=Set.copyOf(scheduledChunks);
         return CompletableFuture.supplyAsync(()->{
-            verifyFailures();Map<Long,List<BlockRecord>> result=new java.util.LinkedHashMap<>();
-            try { for(long key:keys)result.put(key,readChunkWithoutFlush(key)); }
+            verifyFailures();
+            try { return readKeys(keys,null); }
             catch(IOException exception){throw new CompletionException(exception);}
-            return result;
         },writer);
-    }
-
-    public int readInto(List<BlockRecord> target, LongPredicate predicate, Set<Long> payloadChunks) {
-        if (target == null) return 0;
-        flushWrites();
-        int added = 0;
-        try {
-            for (long key : chunkKeys()) {
-                if (predicate != null && !predicate.test(key)) {
-                    continue;
-                }
-                List<BlockRecord> records = readChunkWithoutFlush(key);
-                target.addAll(records);
-                added += records.size();
-                if (payloadChunks != null) {
-                    payloadChunks.add(key);
-                }
-            }
-        } catch (IOException exception) {
-            throw new java.io.UncheckedIOException(exception);
-        }
-        return added;
     }
 
     public Set<Long> chunkKeys() {
@@ -232,7 +222,7 @@ public final class BlockRecordChunkCache {
         }
     }
 
-    private void writeChunkNow(long key, List<BlockRecord> records) throws IOException {
+    private void writeChunkNow(long key, BlockList records) throws IOException {
         Path target = chunkFile(key);
         Path temp = target.resolveSibling(target.getFileName().toString() + "." + Thread.currentThread().threadId() + ".tmp");
         try {
@@ -240,14 +230,8 @@ public final class BlockRecordChunkCache {
                 output.writeInt(MAGIC);
                 output.writeInt(VERSION);
                 output.writeInt(records.size());
-                for (BlockRecord record : records) {
-                    output.writeInt(record.x);
-                    output.writeInt(record.y);
-                    output.writeInt(record.z);
-                    output.writeBoolean(record.hasBlockEntity);
-                    writeString(output, record.state);
-                    writeString(output, record.blockEntityNbt);
-                }
+                byte[] packed = BlockListCodec.pack(records.segments());
+                output.writeInt(packed.length); output.write(packed);
             }
             if (Files.size(temp) <= 0L) {
                 throw new net.worldbinder.validation.FindingIOException(net.worldbinder.validation.Finding.of("worldbinder.error.empty_chunk_cache_write"));
@@ -264,16 +248,24 @@ public final class BlockRecordChunkCache {
         }
     }
 
-    private List<BlockRecord> readChunkWithoutFlush(long key) throws IOException {
+    private BlockList readChunkWithoutFlush(long key) throws IOException {
         Path file = chunkFile(key);
         try (DataInputStream input = new DataInputStream(new BufferedInputStream(Files.newInputStream(file, StandardOpenOption.READ)))) {
             int magic = input.readInt();
             int version = input.readInt();
             int count = input.readInt();
-            if (magic != MAGIC || version != VERSION || count < 0 || count > MAX_RECORDS_PER_CHUNK) {
+            if (magic != MAGIC || version != 1 && version != VERSION || count < 0 || count > MAX_RECORDS_PER_CHUNK) {
                 throw new net.worldbinder.validation.FindingIOException(net.worldbinder.validation.Finding.of("worldbinder.error.invalid_cache_header_count"));
             }
-            List<BlockRecord> records = new ArrayList<>(Math.min(count, 4096));
+            BlockList records = new BlockList();
+            if (version == VERSION) {
+                int length = input.readInt();
+                byte[] packed = length < 0 ? new byte[0] : input.readNBytes(length);
+                if (packed.length != length) throw new java.io.EOFException();
+                records = BlockListCodec.unpack(packed);
+                if (input.read() != -1 || records.size() != count) throw new net.worldbinder.validation.FindingIOException(net.worldbinder.validation.Finding.of("worldbinder.error.trailing_cache_payload"));
+                return records;
+            }
             for (int i = 0; i < count; i++) {
                 BlockRecord record = new BlockRecord();
                 record.x = input.readInt();
@@ -308,17 +300,6 @@ public final class BlockRecordChunkCache {
         return root.resolve("c." + ChunkPos.getX(key) + "." + ChunkPos.getZ(key) + ".wbcache");
     }
 
-    private static BlockRecord copyRecord(BlockRecord source) {
-        BlockRecord copy = new BlockRecord();
-        copy.x = source.x;
-        copy.y = source.y;
-        copy.z = source.z;
-        copy.state = source.state;
-        copy.hasBlockEntity = source.hasBlockEntity;
-        copy.blockEntityNbt = source.blockEntityNbt;
-        return copy;
-    }
-
     private static Long keyFromFile(Path file) {
         String name = file.getFileName().toString();
         if (!name.startsWith("c.") || !name.endsWith(".wbcache")) {
@@ -336,16 +317,6 @@ public final class BlockRecordChunkCache {
         } catch (NumberFormatException ignored) {
             return null;
         }
-    }
-
-    private static void writeString(DataOutputStream output, String value) throws IOException {
-        if (value == null) {
-            output.writeInt(-1);
-            return;
-        }
-        byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-        output.writeInt(bytes.length);
-        output.write(bytes);
     }
 
     private static String readString(DataInputStream input) throws IOException {

@@ -145,10 +145,14 @@ public final class WorldBinderHud {
         int barX = 8;
         int barW = STATUS_WIDTH - 16;
         int fill = (int) Math.round((barW - 2) * Math.max(0.0D, Math.min(1.0D, progress)));
-        WbChrome.drawProgressTrack(context, barX, 22, barW, 5, fill, active ? accent : WbTheme.OK);
+        WbChrome.drawProgressTrack(context, barX, 22, barW, 5, fill, active ? accent : resultColor());
         if (active) {
             WbChrome.drawProgressShimmer(context, barX, 22, Math.max(4, fill + 2), 5, accent);
         }
+    }
+
+    private static int resultColor() {
+        return switch (OperationStatus.result()) { case SUCCESS -> WbTheme.OK; case INCOMPLETE -> WbTheme.WARN; case FAILED -> WbTheme.ERROR; };
     }
 
     /** Centered status line with a pulsing state dot and optional dimmed suffix (ETA, details). */
@@ -193,7 +197,7 @@ public final class WorldBinderHud {
                 OperationStatus.title(), captureMode ? captureProgress(capture) : shownProgress, active || captureMode);
         if (!captureMode) {
             String detail = WbText.ellipsize(renderer, OperationStatus.detail(), STATUS_WIDTH - 40);
-            drawStatusLine(context, renderer, 31, detail, null, active ? 0xFF000000 | (config.bossbarAccentColor & 0xFFFFFF) : WbTheme.OK, active);
+            drawStatusLine(context, renderer, 31, detail, null, active ? 0xFF000000 | (config.bossbarAccentColor & 0xFFFFFF) : resultColor(), active);
             return;
         }
         int done = capture.scannedChunks();
@@ -537,6 +541,7 @@ public final class WorldBinderHud {
             case PARTIAL, RECOVERY -> WbTheme.withAlpha(WbTheme.WARN, alpha);
             case QUEUED -> WbTheme.withAlpha(WbTheme.ACCENT_RIGHT, alpha);
             case FAILED -> WbTheme.withAlpha(WbTheme.ERROR, strong ? alpha : 0x90);
+            case STALE -> WbTheme.withAlpha(WbTheme.STALE, strong ? alpha : 0x78);
             case UNKNOWN -> 0;
         };
     }
@@ -575,7 +580,7 @@ public final class WorldBinderHud {
 
     private static ChunkCaptureStatus statusOf(ChunkSnapshot snapshot, boolean saved, boolean scanning, boolean queued, boolean failed) {
         if (failed || (snapshot != null && snapshot.exportError)) return ChunkCaptureStatus.FAILED;
-        if (saved) return ChunkCaptureStatus.DONE;
+        if (saved) return snapshot != null && snapshot.isStale() ? ChunkCaptureStatus.STALE : ChunkCaptureStatus.DONE;
         if (scanning) return snapshot != null && snapshot.effectiveStatus() == ChunkCaptureStatus.PARTIAL ? ChunkCaptureStatus.PARTIAL : ChunkCaptureStatus.SCANNING;
         if (queued) return ChunkCaptureStatus.QUEUED;
         return snapshot == null ? ChunkCaptureStatus.UNKNOWN : snapshot.effectiveStatus();

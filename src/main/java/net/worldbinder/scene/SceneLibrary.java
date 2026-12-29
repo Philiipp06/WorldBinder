@@ -6,6 +6,7 @@ import net.worldbinder.export.VanillaWorldExporter;
 import net.worldbinder.export.common.ExportReadmeWriter;
 import net.worldbinder.storage.StorageProgress;
 import net.worldbinder.storage.StorageStage;
+import net.worldbinder.storage.StorageWork;
 import net.worldbinder.validation.ExportValidationReport;
 import net.worldbinder.validation.ExportValidator;
 import net.minecraft.client.Minecraft;
@@ -148,8 +149,7 @@ public final class SceneLibrary {
             ExportValidator.writeReport(scene, staging, checked);
             Path zip = staging.resolveSibling(staging.getFileName() + ".zip");
             if (net.worldbinder.WorldBinder.config().zipWorldExport) {
-                if(progress!=null)progress.update(StorageStage.ZIP,Lang.stored("worldbinder.storage.progress.compress_zip"),0.9D);
-                zipFolder(staging,zip);
+                zipFolder(staging,zip,progress);
             }
             try { Files.move(staging, destination, StandardCopyOption.ATOMIC_MOVE); }
             catch (java.nio.file.AtomicMoveNotSupportedException ignored) { Files.move(staging, destination); }
@@ -163,38 +163,55 @@ public final class SceneLibrary {
         }
     }
 
+    /** Work of one world export. {@code blocks} may be an estimate while the project is still being prepared. */
+    public static Map<StorageWork, Double> exportPlan(WorldScene scene, Path folder, long blocks) {
+        double units = StorageWork.units(scene.projectChunkCount(), blocks);
+        int copies = Math.max(0, net.worldbinder.export.common.WorldExportEngine.layoutCount(scene, folder) - 1);
+        Map<StorageWork, Double> plan = new java.util.EnumMap<>(StorageWork.class);
+        plan.put(StorageWork.ARCHIVE, units); plan.put(StorageWork.ARCHIVE_CHECK, units); plan.put(StorageWork.WORLD, units);
+        plan.put(StorageWork.COPY, units * copies); plan.put(StorageWork.CHECK, units); plan.put(StorageWork.CHECK_COPIES, units * copies);
+        if (scene.compressedZip) plan.put(StorageWork.ZIP, units * (copies + 1));
+        plan.put(StorageWork.FINISH, units);
+        return plan;
+    }
+
     private ExportValidationReport writeWorldFolder(WorldScene scene, Path folder, StorageProgress progress, Path previousExport) throws IOException {
         ProjectData.discoverMapIds(scene);
         WorldBinderPaths.ensureBaseFolders();
-        if (progress != null) progress.update(StorageStage.VALIDATE, Lang.stored("worldbinder.storage.progress.prepare_folder"), 0.08D);
+        if (progress != null) {
+            progress.plan(exportPlan(scene, folder, scene.projectBlockCount()));
+            progress.update(StorageStage.SNAPSHOT, Lang.stored("worldbinder.storage.progress.prepare_folder"), 0.0D);
+        }
         Files.createDirectories(folder);
         Path metadataFolder = folder.resolve(WORLDBINDER_FOLDER);
         Files.createDirectories(metadataFolder);
         preservePack(scene,folder,true);
 
-        if (progress != null) progress.update(StorageStage.METADATA, Lang.stored("worldbinder.storage.progress.write_archive"), 0.16D);
+        if (progress != null) progress.work(StorageWork.ARCHIVE, StorageStage.METADATA, Lang.stored("worldbinder.storage.progress.write_archive"), 0.0D);
         Path archive = metadataFolder.resolve(ARCHIVE_FILE);
-        writeArchiveFileAtomic(scene, archive);
+        writeArchiveFileAtomic(scene, archive, () -> {
+            if (progress != null) progress.work(StorageWork.ARCHIVE_CHECK, StorageStage.METADATA, Lang.stored("worldbinder.storage.progress.check_archive"), 0.0D);
+        });
         WorldScene exportScene=net.worldbinder.export.common.DimensionExportView.prepare(net.worldbinder.export.common.ExportFiltering.apply(scene));
 
-        if (progress != null) progress.update(StorageStage.VANILLA_WORLD, Lang.stored("worldbinder.storage.progress.write_regions"), 0.34D);
+        if (progress != null) progress.work(StorageWork.WORLD, StorageStage.VANILLA_WORLD, Lang.stored("worldbinder.storage.progress.write_regions"), 0.0D);
         VanillaWorldExporter.ExportResult export = VanillaWorldExporter.export(exportScene, folder, progress, previousExport);
         if (export.reusedRegions() > 0)
             scene.storageNotes.add(Lang.stored("worldbinder.export.incremental_note", export.reusedRegions(), export.reusedRegions() + export.writtenRegions(), previousExport.getFileName().toString()));
 
-        if (progress != null) progress.update(StorageStage.MAP_DATA, Lang.stored("worldbinder.storage.progress.write_metadata"), 0.62D);
+        if (progress != null) progress.update(StorageStage.MAP_DATA, Lang.stored("worldbinder.storage.progress.write_metadata"), 0.0D);
         writePlayerMetadata(exportScene, folder);
         writeCaptureMetadata(exportScene, folder, export);
         net.worldbinder.export.common.ServerListsWriter.write(scene, folder);
 
-        if (progress != null) progress.update(StorageStage.RESOURCE_PACK, Lang.stored("worldbinder.storage.progress.copy_pack"), 0.75D);
-
+        if (progress != null) progress.update(StorageStage.RESOURCE_PACK, Lang.stored("worldbinder.storage.progress.copy_pack"), 0.0D);
 
         writePreviewThumbnail(scene, metadataFolder.resolve("preview.png"));
         writeReadme(exportScene, folder, export);
 
-        if (progress != null) progress.update(StorageStage.VALIDATE, Lang.stored("worldbinder.storage.progress.validate"), 0.82D);
+        if (progress != null) progress.work(StorageWork.CHECK, StorageStage.VALIDATE, Lang.stored("worldbinder.storage.progress.validate"), 0.0D);
         ExportValidationReport validation = ExportValidator.validate(exportScene, folder, progress);
+        if (progress != null) progress.work(StorageWork.FINISH, StorageStage.VALIDATE, Lang.stored("worldbinder.storage.progress.validate"), 0.0D);
         ExportValidator.writeReport(scene, folder, validation);
         writeManifest(scene, metadataFolder, export, validation);
         scene.storageNotes.add(net.worldbinder.util.Lang.stored("worldbinder.archive.validation_note", net.worldbinder.validation.Finding.of(validationStatusKey(validation.status)), validation.score, net.worldbinder.validation.Finding.of(validation.gradeKey())));
@@ -203,7 +220,7 @@ public final class SceneLibrary {
     }
 
     public Path saveRecoverySnapshot(WorldScene scene, Path folder) throws IOException {
-        if (Files.isRegularFile(archivePath(folder)) && !RecoveryProjects.sameOwner(scene, read(folder)))
+        if (Files.isRegularFile(archivePath(folder)) && !RecoveryProjects.sameOwner(scene, readHeader(folder)))
             throw new net.worldbinder.validation.FindingIOException(net.worldbinder.validation.Finding.of("worldbinder.error.recovery_belongs_to_another_project_world_or_dimension_value", folder));
         ProjectData.discoverMapIds(scene);
         preservePack(scene,folder,false);
@@ -227,11 +244,11 @@ public final class SceneLibrary {
         Path manifest=metadataFolder.resolve(MANIFEST_FILE);
         byte[] previousManifest=Files.isRegularFile(manifest)?Files.readAllBytes(manifest):null;
         writeRecoveryManifest(metadataFolder, scene, "complete", null);
-        try{moveReplace(tmp, archive);}
+        try{net.worldbinder.util.SafeFiles.replace(tmp, archive);}
         catch(IOException failure){
             try{
                 if(previousManifest==null)Files.deleteIfExists(manifest);
-                else{Path restore=manifest.resolveSibling(MANIFEST_FILE+".restore");Files.write(restore,previousManifest);forceFile(restore);moveReplace(restore,manifest);}
+                else{Path restore=manifest.resolveSibling(MANIFEST_FILE+".restore");Files.write(restore,previousManifest);net.worldbinder.util.SafeFiles.force(restore);net.worldbinder.util.SafeFiles.replace(restore,manifest);}
             }catch(IOException restoreFailure){failure.addSuppressed(restoreFailure);}
             throw failure;
         }
@@ -469,11 +486,8 @@ public final class SceneLibrary {
     }
 
     private WorldScene recoverySafeCopy(WorldScene source) {
-        WorldScene copy = new WorldScene();
-        if (source == null) {
-            return copy;
-        }
-        copy = ProjectData.metadataCopy(source);
+        if (source == null) return new WorldScene();
+        WorldScene copy = ProjectData.metadataCopy(source);
 
         Set<Long> exportableChunks = new LinkedHashSet<>();
         if (source.chunkSnapshots != null) {
@@ -491,14 +505,8 @@ public final class SceneLibrary {
             }
         }
 
-        copy.blocks = new ArrayList<>();
-        if (source.blocks != null) {
-            for (BlockRecord block : source.blocks) {
-                if (block != null && exportableChunks.contains(blockChunkKey(source, block))) {
-                    copy.blocks.add(block);
-                }
-            }
-        }
+        copy.blocks = new BlockList();
+        BlockList.of(source.blocks).byChunk(source.originX, source.originZ).forEach((key, blocks) -> { if (exportableChunks.contains(key)) copy.blocks.addAll(blocks); });
         copy.entities = new ArrayList<>();
         if (source.entities != null) {
             for (EntityRecord entity : source.entities) {
@@ -665,12 +673,16 @@ public final class SceneLibrary {
         return Lang.string("worldbinder.recovery.state."+(Set.of("none","complete","writing","missing","failed","unknown").contains(state)?state:"unknown"));
     }
 
-    private void writeArchiveFileAtomic(WorldScene scene, Path archive) throws IOException {
+    private void writeArchiveFileAtomic(WorldScene scene, Path archive) throws IOException { writeArchiveFileAtomic(scene, archive, null); }
+
+    /** Replaces an archive only after the new file was read back completely. */
+    private void writeArchiveFileAtomic(WorldScene scene, Path archive, Runnable written) throws IOException {
         Files.createDirectories(archive.getParent());
         Path tmp = archive.resolveSibling(archive.getFileName().toString() + ".tmp");
         writeArchiveFile(scene, tmp);
+        if (written != null) written.run();
         readArchiveFile(tmp);
-        moveReplace(tmp, archive);
+        net.worldbinder.util.SafeFiles.replace(tmp, archive);
     }
 
     private void writeArchiveFile(WorldScene scene, Path archive) throws IOException {
@@ -679,7 +691,7 @@ public final class SceneLibrary {
             ARCHIVE_JSON.toJson(scene, writer);
             writer.flush();
         }
-        forceFile(archive);
+        net.worldbinder.util.SafeFiles.force(archive);
     }
 
     private WorldScene readArchiveFile(Path archive) throws IOException {
@@ -708,6 +720,42 @@ public final class SceneLibrary {
         }
     }
 
+    /** Only the fields that identify an archive and its owner; blocks and chunks are skipped, not loaded. */
+    public WorldScene readHeader(Path archiveOrFolder) throws IOException {
+        Path archive = Files.isDirectory(archiveOrFolder) ? archivePath(archiveOrFolder) : archiveOrFolder;
+        WorldScene owner = new WorldScene();
+        owner.projectId = null; owner.worldIdentity = owner.backendId = owner.dimension = owner.name = owner.createdAt = null; owner.formatVersion = 0;
+        try (var reader = WorldBinder.GSON.newJsonReader(Files.newBufferedReader(archive))) {
+            reader.beginObject();
+            while (reader.hasNext()) {
+                String name = reader.nextName();
+                // The recorded blocks follow after every identifying field and are by far the largest part.
+                if (name.equals("blocks") && owner.formatVersion >= 4 && owner.projectId != null && owner.name != null) return owner;
+                if (reader.peek() == com.google.gson.stream.JsonToken.NULL) { reader.nextNull(); continue; }
+                switch (name) {
+                    case "formatVersion" -> owner.formatVersion = reader.nextInt();
+                    case "projectId" -> owner.projectId = reader.nextString();
+                    case "worldIdentity" -> owner.worldIdentity = reader.nextString();
+                    case "backendId" -> owner.backendId = reader.nextString();
+                    case "dimension" -> owner.dimension = reader.nextString();
+                    case "name" -> owner.name = reader.nextString();
+                    case "revision" -> owner.revision = reader.nextInt();
+                    case "updatedAt" -> owner.updatedAt = reader.nextString();
+                    case "createdAt" -> owner.createdAt = reader.nextString();
+                    case "targetMinecraftVersion" -> owner.targetMinecraftVersion = reader.nextString();
+                    case "captureSettings" -> owner.captureSettings = WorldBinder.GSON.fromJson(reader, CaptureSettings.class);
+                    default -> reader.skipValue();
+                }
+            }
+            reader.endObject();
+        } catch (RuntimeException exception) {
+            throw new net.worldbinder.validation.FindingIOException(net.worldbinder.validation.Finding.of("worldbinder.error.unreadable_worldbinder_archive_value", archive.getFileName()), exception);
+        }
+        // Archives without a stored identity get a derived one when they are opened; ask the full reader for that.
+        if (owner.formatVersion < 4 || owner.projectId == null || owner.projectId.isBlank()) return read(archiveOrFolder);
+        return owner;
+    }
+
     private void writeRecoveryManifest(Path metadataFolder, WorldScene scene, String status, String error) throws IOException {
         Files.createDirectories(metadataFolder);
         String manifest = "{\n" +
@@ -731,23 +779,8 @@ public final class SceneLibrary {
         Files.createDirectories(target.getParent());
         Path tmp = target.resolveSibling(target.getFileName().toString() + ".tmp");
         Files.writeString(tmp, content, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
-        forceFile(tmp);
-        moveReplace(tmp, target);
-    }
-
-    private void moveReplace(Path source, Path target) throws IOException {
-        try {
-            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException atomicMoveFailed) {
-            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
-        }
-    }
-
-    private void forceFile(Path path) {
-        try (java.nio.channels.FileChannel channel = java.nio.channels.FileChannel.open(path, StandardOpenOption.WRITE)) {
-            channel.force(true);
-        } catch (IOException ignored) {
-        }
+        net.worldbinder.util.SafeFiles.force(tmp);
+        net.worldbinder.util.SafeFiles.replace(tmp, target);
     }
 
     private static String extractJsonString(String json, String key, String fallback) {
@@ -774,12 +807,6 @@ public final class SceneLibrary {
 
     private static long chunkKey(int chunkX, int chunkZ) {
         return (((long) chunkZ) << 32) | (chunkX & 0xffffffffL);
-    }
-
-    private static long blockChunkKey(WorldScene scene, BlockRecord block) {
-        int worldX = scene.originX + block.x;
-        int worldZ = scene.originZ + block.z;
-        return chunkKey(worldX >> 4, worldZ >> 4);
     }
 
     private static long entityChunkKey(WorldScene scene, EntityRecord entity) {
@@ -912,14 +939,25 @@ public final class SceneLibrary {
         }
     }
 
-    private void zipFolder(Path folder, Path zipFile) throws IOException {
+    private void zipFolder(Path folder, Path zipFile, StorageProgress progress) throws IOException {
         Files.deleteIfExists(zipFile);
-        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(zipFile));
-             Stream<Path> stream = Files.walk(folder)) {
-            for (Path path : stream.filter(Files::isRegularFile).toList()) {
-                String entryName = folder.relativize(path).toString().replace('\\', '/');
-                zip.putNextEntry(new ZipEntry(entryName));
-                Files.copy(path, zip);
+        List<Path> files;
+        try (Stream<Path> stream = Files.walk(folder)) { files = stream.filter(Files::isRegularFile).toList(); }
+        long total = 1, done = 0;
+        for (Path path : files) total += Files.size(path);
+        if (progress != null) progress.work(StorageWork.ZIP, StorageStage.ZIP, Lang.stored("worldbinder.storage.progress.compress_zip"), 0.0D);
+        try (ZipOutputStream zip = new ZipOutputStream(new java.io.BufferedOutputStream(Files.newOutputStream(zipFile), 1 << 20))) {
+            // Region files are compressed already; a higher level costs time without making the ZIP smaller.
+            zip.setLevel(java.util.zip.Deflater.BEST_SPEED);
+            byte[] buffer = new byte[1 << 18];
+            for (Path path : files) {
+                zip.putNextEntry(new ZipEntry(folder.relativize(path).toString().replace('\\', '/')));
+                try (var input = Files.newInputStream(path)) {
+                    for (int read; (read = input.read(buffer)) > 0;) {
+                        zip.write(buffer, 0, read); done += read;
+                        if (progress != null) progress.work(StorageWork.ZIP, StorageStage.ZIP, Lang.stored("worldbinder.storage.progress.compress_zip"), done / (double) total);
+                    }
+                }
                 zip.closeEntry();
             }
         }
@@ -936,7 +974,7 @@ public final class SceneLibrary {
             try {
                 Path root = WorldBinderPaths.RECOVERY_ROOT.toAbsolutePath().normalize();
                 Path candidate = recovery.toAbsolutePath().normalize();
-                if (candidate.startsWith(root) && !candidate.equals(root) && RecoveryProjects.sameOwner(owner, read(recovery)))
+                if (candidate.startsWith(root) && !candidate.equals(root) && RecoveryProjects.sameOwner(owner, readHeader(recovery)))
                     deleteRecursive(candidate);
             } catch (IOException exception) {
                 WorldBinder.LOGGER.warn(Lang.string("worldbinder.log.scene.old_recovery_delete_failed", recovery), exception);
@@ -968,7 +1006,7 @@ public final class SceneLibrary {
         }
     }
 
-    private static Path archivePath(Path folder) {
+    public static Path archivePath(Path folder) {
         Path nested = folder.resolve(WORLDBINDER_FOLDER).resolve(ARCHIVE_FILE);
         if (Files.exists(nested)) {
             return nested;

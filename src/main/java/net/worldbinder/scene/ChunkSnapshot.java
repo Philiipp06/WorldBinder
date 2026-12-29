@@ -33,6 +33,10 @@ public final class ChunkSnapshot implements Cloneable {
     public String lastError;
     public long lastScannedAtMillis;
     public ChunkCaptureStatus status = ChunkCaptureStatus.UNKNOWN;
+    /** First known change after this capture; 0 while the recorded blocks are current. */
+    public long staleSinceMillis;
+    /** Block content at the time of capture, used to notice changes made while the chunk was out of view. */
+    public String fingerprint;
     public String queueReason;
     public String queueSource;
     public long queuedAtMillis;
@@ -110,6 +114,10 @@ public final class ChunkSnapshot implements Cloneable {
     public void markEntity() {
         entityCount++;
         touchMetadata();
+    }
+
+    public boolean isStale() {
+        return staleSinceMillis != 0L && isDone();
     }
 
     public void markQueued() {

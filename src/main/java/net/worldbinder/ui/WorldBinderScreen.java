@@ -33,7 +33,7 @@ import java.util.concurrent.CompletableFuture;
 public final class WorldBinderScreen extends WorldBinderScreenView {
     private static final WbIcon[] ARCHIVE_ICONS = {
             WbIcon.DOWNLOAD, WbIcon.FOLDER, WbIcon.PLAY, WbIcon.CHECK, WbIcon.EYE,
-            WbIcon.COPY, WbIcon.SHIELD, WbIcon.RECOVERY, WbIcon.TRASH
+            WbIcon.COPY, WbIcon.SHIELD, WbIcon.RECOVERY, WbIcon.TRASH, WbIcon.LAYERS
     };
 
     public WorldBinderScreen(SelectionManager selections, SceneCaptureService capture, ScenePlacementService placement, SceneLibrary library) {
@@ -262,8 +262,8 @@ public final class WorldBinderScreen extends WorldBinderScreenView {
                     b -> net.worldbinder.compat.ClientCompat.setScreen(minecraft, new WorldBinderMapScreen(this))), WbIcon.MAP));
             y += rowH + 6;
             addRenderableWidget(WbButton.icon(worldButton(x + 18, y, buttonW, rowH,
-                    Lang.string("worldbinder.gui.place_latest"), Component.translatable("worldbinder.tooltip.place_latest"),
-                    b -> placement.placeLatestAtPlayer()), WbIcon.DOWNLOAD));
+                    Lang.string(placement.active() ? "worldbinder.placement.stop" : "worldbinder.gui.place_latest"), Component.translatable("worldbinder.tooltip.place_latest"),
+                    b -> { if (placement.active()) { placement.cancel(); rebuildWidgets(); } else placement.placeLatestAtPlayer(); }), placement.active() ? WbIcon.STOP : WbIcon.DOWNLOAD));
             addRenderableWidget(WbButton.icon(button(x + 18 + (buttonW + gap), y, buttonW, rowH,
                     Lang.string("worldbinder.gui.open_archives"), Component.translatable("worldbinder.archives.tooltip"),
                     b -> { section = Section.ARCHIVES; sectionChangedMillis = System.currentTimeMillis(); rebuildWidgets(); }), WbIcon.ARCHIVE));
@@ -385,8 +385,8 @@ private void archiveWidgets(int x, int top, boolean recoveryOnly) {
         int width = contentWidth(panelWidth());
         int bottom = WbLayout.contentBottom(top, panelHeight());
         int gap = 6;
-        int cols = width < 420 ? 2 : width < 720 ? 3 : 5;
-        int rows = cols == 5 ? 2 : 3;
+        int rows = archiveActionRows(width);
+        int cols = (ARCHIVE_ICONS.length + rows - 1) / rows;
         int rowH = 21;
         int y = bottom - rows * rowH - (rows - 1) * 6 - 4;
         int buttonW = Math.max(58, (width - 36 - gap * (cols - 1)) / cols);
@@ -401,7 +401,8 @@ private void archiveWidgets(int x, int top, boolean recoveryOnly) {
                 "worldbinder.gui.duplicate",
                 "worldbinder.gui.validate",
                 "worldbinder.gui.refresh",
-                "worldbinder.gui.delete"
+                "worldbinder.gui.delete",
+                "worldbinder.gui.revisions"
         };
         Button.OnPress[] actions = new Button.OnPress[] {
                 b -> placeSelectedArchive(),
@@ -412,7 +413,8 @@ private void archiveWidgets(int x, int top, boolean recoveryOnly) {
                 b -> saveSelectedAsArchive(),
                 b -> validateSelectedArchive(),
                 b -> { library.refresh(); selectedArchiveIndex = Math.min(selectedArchiveIndex, Math.max(0, library.scenes().size() - 1)); rebuildWidgets(); },
-                b -> deleteSelectedArchive()
+                b -> deleteSelectedArchive(),
+                b -> { if (selectedArchive() != null) net.worldbinder.compat.ClientCompat.setScreen(minecraft, new WorldBinderRevisionsScreen(this, library, selectedArchive())); }
         };
         Component[] tooltips = new Component[] {
                 Component.translatable("worldbinder.tooltip.place_latest"),
@@ -423,7 +425,8 @@ private void archiveWidgets(int x, int top, boolean recoveryOnly) {
                 Component.translatable("worldbinder.tooltip.save_as_archive"),
                 Component.translatable("worldbinder.tooltip.validate_selected"),
                 Component.translatable("worldbinder.tooltip.refresh"),
-                Component.translatable("worldbinder.tooltip.delete_archive")
+                Component.translatable("worldbinder.tooltip.delete_archive"),
+                Component.translatable("worldbinder.tooltip.revisions")
         };
         for (int i = 0; i < labelKeys.length; i++) {
             int row = i / cols;
@@ -445,7 +448,22 @@ private void archiveWidgets(int x, int top, boolean recoveryOnly) {
         saveAsArchiveButton = buttons[5];
         validateSelectedButton = buttons[6];
         deleteSelectedButton = buttons[8];
+        revisionsButton = buttons[9];
         updateArchiveButtonState();
+        measureArchives();
+    }
+
+    /** Sizes come from the disk, so they are read once in the background when the page opens. */
+    private void measureArchives() {
+        List<Path> archives = library.scenes();
+        if (archives.equals(measuredArchives)) return;
+        measuredArchives = archives;
+        CompletableFuture.runAsync(() -> {
+            for (Path path : archives) {
+                var revision = net.worldbinder.storage.ProjectRevisions.read(library, path);
+                if (revision != null) archiveSizes.put(path, revision.bytes());
+            }
+        });
     }
 
     private void validationWidgets(int x, int top) {
@@ -578,6 +596,7 @@ private void toolsWidgets(int x, int top, int width) {
             WbTooltips.register(finalizeRecoveryButton, Component.translatable(reexport ? "worldbinder.tooltip.reexport" : "worldbinder.tooltip.finalize_recovery"));
         }
         if (saveAsArchiveButton != null) saveAsArchiveButton.active = hasSelection;
+        if (revisionsButton != null) revisionsButton.active = hasSelection;
         if (exportPreviewButton != null) exportPreviewButton.active = hasSelection;
         if (validateSelectedButton != null) validateSelectedButton.active = hasSelection;
         if (deleteSelectedButton != null) {
@@ -856,6 +875,7 @@ private void toolsWidgets(int x, int top, int width) {
         if (continueRecoveryButton != null) continueRecoveryButton.active = active;
         if (finalizeRecoveryButton != null) finalizeRecoveryButton.active = active;
         if (saveAsArchiveButton != null) saveAsArchiveButton.active = active;
+        if (revisionsButton != null) revisionsButton.active = active;
         if (exportPreviewButton != null) exportPreviewButton.active = active;
         if (validateSelectedButton != null) validateSelectedButton.active = active;
         if (deleteSelectedButton != null) deleteSelectedButton.active = active;
@@ -1182,7 +1202,7 @@ private void toolsWidgets(int x, int top, int width) {
         int bottom = WbLayout.contentBottom(WbLayout.top(height, panelHeight()), panelHeight());
         int top = WbLayout.top(height, panelHeight());
         int listTop = top + 146;
-        int listBottom = bottom - (contentWidth(panelWidth()) < 520 ? 112 : 84);
+        int listBottom = archiveListBottom(bottom, contentWidth(panelWidth()));
         return Math.max(1, (listBottom - listTop) / 20);
     }
 

@@ -1,8 +1,8 @@
-# WorldBinder 1.7.0 — How to Use
+# WorldBinder 1.9.0 — How to Use
 
 This guide explains the normal WorldBinder workflow for permitted world capture, recovery and export.
 
-For project live filters, manual container merging, related dimensions, explicit proxy-backend assignment, automatic capture on join and capture during ReplayMod/Flashback playback, see [the German/English expansion guide](docs/1.7.0-beta-expansion.md). Exact supported upstream versions and actual tests are recorded in the validation matrix; a Fabric replay mod is not a NeoForge dependency.
+For project live filters, manual container merging, related dimensions, explicit proxy-backend assignment, automatic capture on join and capture during ReplayMod/Flashback playback, see [the German/English expansion guide](docs/1.7.0-beta-expansion.md). Exact supported upstream versions and actual tests are recorded in the [1.7.0 validation matrix](docs/1.7.0-validation.md); a Fabric replay mod is not a NeoForge dependency.
 
 For inclusive F7/F8/F10 area selection, the optional container scanner, world chunk frames, export filters and Sponge v3 schematics, see [the German/English guide](docs/1.7.0-area-scanner-and-filters.md). Since 1.8.0 the area screen also writes Litematica `.litematic` files with the same rules. Both world and schematic exports show a version/filter preview first. Schematics require confirmed coverage; an exported world can retain explicitly reported unknown areas. The complete project archive stays available for later exports.
 
@@ -10,17 +10,17 @@ For highlighted unopened containers in the world, the optional player list (`pla
 
 WorldBinder is a client-side Fabric and NeoForge mod. Use it only on worlds, servers, maps, builds and resource packs that you own, administer, created yourself, or where you have explicit permission to archive or export the content.
 
-For the new project workflow in German and English, see [World projects / Weltprojekte](docs/1.7.0-projects.md). Exact tested versions and unperformed checks are recorded in [1.7.0 validation](docs/1.7.0-validation.md).
+For the new project workflow in German and English, see [World projects / Weltprojekte](docs/1.7.0-projects.md). Tested versions and open checks are recorded in the [1.9.0 verification](docs/1.9.0-validation.md).
 
 ## 1. Install WorldBinder
 
 1. Install Minecraft 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4 or 26.4.1 with Fabric Loader 0.19.5 or newer.
 2. Install a Fabric API build for that Minecraft version (for example, 0.145.1+26.1 for 26.1, 0.160.7+26.3 for 26.3, 0.169.2+26.4 for 26.4 or 0.170.0+26.4.1 for 26.4.1).
-3. Place `worldbinder-1.8.1+mc26.1-26.4.1-fabric.jar` into your `mods` folder.
+3. Place `worldbinder-1.9.0+mc26.1-26.4.1-fabric.jar` into your `mods` folder.
 4. Start the game.
 5. Open Minecraft Controls and check the `WorldBinder` keybind category.
 
-Alternatively, use **Minecraft 26.3 with NeoForge 26.3.0.95 or newer, Minecraft 26.4 with NeoForge 26.4.0.5-beta or newer, or Minecraft 26.4.1 with NeoForge 26.4.1.4-beta or newer**, and `worldbinder-1.8.1+mc26.3-26.4.1-neoforge.jar`. This build needs Java 25 and does not use Fabric API or Mod Menu. Install only the jar for your loader. NeoForge support does not guarantee capture/export of every additional mod's content.
+Alternatively, use **Minecraft 26.3 with NeoForge 26.3.0.95 or newer, Minecraft 26.4 with NeoForge 26.4.0.5-beta or newer, or Minecraft 26.4.1 with NeoForge 26.4.1.4-beta or newer**, and `worldbinder-1.9.0+mc26.3-26.4.1-neoforge.jar`. This build needs Java 25 and does not use Fabric API or Mod Menu. Install only the jar for your loader. NeoForge support does not guarantee capture/export of every additional mod's content.
 
 Default keybinds:
 
@@ -63,7 +63,7 @@ You can also select the WorldBinder icon button in Minecraft's main menu or paus
 The Control Center provides access to:
 
 - Capture controls
-- Archive status
+- Archive status and project revisions
 - Recent activity
 - Validation results
 - Recovery tools
@@ -71,7 +71,7 @@ The Control Center provides access to:
 - F10 map
 - Queue Dashboard / Profiler
 
-WorldBinder 1.7.0 keeps the fixed virtual GUI canvas, so menus remain at a stable size across fullscreen, windowed mode and GUI scales. F9 uses the visible sidebar for navigation. To choose an export target, select **Minecraft version** in Capture, General settings or the F6 dialog. The picker groups every supported release by its official update (Update Aquatic, Village & Pillage, … Chase the Skies, Game Drops 2026) with color, emblem and release year. Hover a version to see its DataVersion, generation profile, which file formats it uses and whether the export is native or a downgrade; click it to use it. Search by version, update name or year. The Gamerules page only shows rules available for the selected target. The HUD Widget Editor continues to provide live placement, size and color controls.
+WorldBinder uses a fixed virtual GUI canvas, so menus remain at a stable size across fullscreen, windowed mode and GUI scales. F9 uses the visible sidebar for navigation. To choose an export target, select **Minecraft version** in Capture, General settings or the F6 dialog. The picker groups every supported release by its official update (Update Aquatic, Village & Pillage, … Chase the Skies, Game Drops 2026) with color, emblem and release year. Hover a version to see its DataVersion, generation profile, which file formats it uses and whether the export is native or a downgrade; click it to use it. Search by version, update name or year. The Gamerules page only shows rules available for the selected target. The HUD Widget Editor continues to provide live placement, size and color controls.
 
 Use **Tab** and **Shift+Tab** to move focus between controls. Focused buttons, fields and sliders have a visible glow; **Enter** or **Space** activates a focused button. **Ctrl+Tab** and **Ctrl+Shift+Tab** switch F9 sections or Settings tabs, **Ctrl+S** saves Settings without closing them. Hover any control to see a tooltip with a short explanation and, where available, its shortcut.
 
@@ -174,6 +174,20 @@ Use **F10** to open the live map. Captured chunks are drawn with real vanilla ma
 
 The map keeps a texture cache of the captured area, so reopening it is instant and large captures stay smooth. The HUD chunk radar uses the same textures; range, zoom, rotation, entities, coordinates and *Show without capture* are set in the Widget Editor. The radar map uses the full widget width; below it, the info strip shows the current chunk and how much of the radar area is captured. Coordinates are off by default and can be enabled on the Extras page.
 
+### Outdated chunks
+
+A chunk becomes **outdated** when a block or sign in it changes after it was recorded. The map, radar, chunk frames and the **Outdated** filter show it, and the export review names the number of affected chunks. The export still contains the recorded state. Use **Rescan outdated chunks** on the map to record them again, or turn on **Settings > Safety > Rescan outdated chunks** to do it automatically once building pauses. The automatic rescan is off by default.
+
+### Open menus for more data
+
+Some data only reaches your client when you open a menu while recording:
+
+- villagers and wandering traders for their offers
+- donkeys, mules and llamas for their chests
+- furnaces and brewing stands for their progress, crafters for disabled slots, lecterns for their books
+
+The world border and the scoreboard with teams are recorded automatically. Servers only send scoreboard objectives on display, and scores contain player names. Turn both off under **Settings > Safety > Export**.
+
 ## 5. Finish and export
 
 When you are done capturing:
@@ -191,6 +205,18 @@ Each save creates a new revision folder. The original remains available when wri
 Missing, zero-byte or corrupt expected cache files stop saving; they are not interpreted as air. A real recorded empty chunk has a valid cache header and remains exportable. Restore the intact project/recovery rather than deleting a damaged cache to make its warning disappear.
 
 Block substitutions can change emission, opacity or shapes. The exporter discards stale light in the affected chunk and neighbours and requests target-game recalculation. Minecraft 1.13 requires correctly sized zero placeholder arrays and `LightPopulated=false`; these placeholders are not claimed as original light. The archive keeps its original light for later targets. Player validation compares expected inventory slots/items/components, equipment, statistics and advancement criteria, including the primary player file used by the target game.
+
+### Compare and clean up revisions
+
+Open **F9 > Archives**, select a project and click **Revisions**. Mark the older revision as **Base**, select the newer one and click **Compare** to see what was built, torn down or replaced. Only positions recorded in both revisions count, and growing plants, doors, redstone and flowing water are ignored. **Save report** writes the comparison to `config/worldbinder/comparisons/`.
+
+The page also shows the size of every revision. **Keep: newest X** deletes older exported worlds of the project after each finished capture, counted per Minecraft version. The default keeps all of them. Worlds you opened or changed, recovery files and archive copies are never removed automatically. Details are in the [German/English guide](docs/1.9.0-revisions-and-data.md).
+
+### Place a project in a world
+
+**Place Latest** sends the saved project as `/setblock` and `/summon` commands and needs operator rights. A confirmation first shows the area, the expected duration and the target world. **Fill air only** is the default; switch to **Replace** to overwrite existing blocks. On servers WorldBinder sends at most ten commands per tick. You can stop at any time, but there is no undo, so make a backup first. After the last command WorldBinder compares the blocks in the received chunks with the project and reports how many match, how many are missing, and how many were out of view. If the server rejected the commands, it says so.
+
+### Files in the export
 
 The exported folder is written as a local Minecraft save. It may include:
 

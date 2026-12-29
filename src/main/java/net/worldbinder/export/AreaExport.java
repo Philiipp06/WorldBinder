@@ -25,6 +25,7 @@ public final class AreaExport {
             if(!entry.getKey().startsWith("block:"))return true;var pos=entry.getKey().substring(6).split(",");
             return pos.length!=3||!bounds.contains(Integer.parseInt(pos[0]),Integer.parseInt(pos[1]),Integer.parseInt(pos[2]));
         });
+        copy.trades.keySet().retainAll(entities);
         for(var entry:source.chunkSnapshots.entrySet()){
             var snapshot=entry.getValue();int x=snapshot.chunkX*16,z=snapshot.chunkZ*16;
             if(x>bounds.maxX()||x+15<bounds.minX()||z>bounds.maxZ()||z+15<bounds.minZ())continue;

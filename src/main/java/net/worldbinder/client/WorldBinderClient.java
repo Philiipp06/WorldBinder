@@ -107,6 +107,8 @@ public final class WorldBinderClient {
             return;
         }
         recoveryNoticeShown = true;
+        String configNotice = net.worldbinder.config.WorldBinderConfig.takeLoadNotice();
+        if (configNotice != null) Chat.warnKey(configNotice);
         sceneLibrary.refresh();
         int recoveries = sceneLibrary.recoveryCount();
         if (recoveries <= 0) {

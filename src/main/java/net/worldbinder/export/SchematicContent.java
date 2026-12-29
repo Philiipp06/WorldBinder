@@ -71,10 +71,7 @@ final class SchematicContent {
                 String id = data.getString("id").orElse(ExportCompatibility.id(mapped));
                 data.remove("id"); data.remove("x"); data.remove("y"); data.remove("z"); data.remove("keepPacked");
                 var contents = scene.containers.get(ContainerRecord.blockKey(bounds.minX() + block.x, bounds.minY() + block.y, bounds.minZ() + block.z));
-                if (contents != null && contents.type.equals(ExportCompatibility.id(block.state))) {
-                    data.put("Items", ItemDataConverter.items(contents, dataVersion, data.getList("Items").orElseGet(ListTag::new)));
-                    data.remove("LootTable"); data.remove("LootTableSeed");
-                }
+                if (contents != null && contents.type.equals(ExportCompatibility.id(block.state))) CapturedContents.block(data, contents, dataVersion);
                 ItemDataConverter.inventoryLists(data, dataVersion);
                 blockEntities.put(index, new BlockEntity(block.x, block.y, block.z, id, data));
             } catch (com.mojang.brigadier.exceptions.CommandSyntaxException exception) {

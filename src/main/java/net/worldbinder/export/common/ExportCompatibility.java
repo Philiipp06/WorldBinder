@@ -182,7 +182,7 @@ public final class ExportCompatibility {
             }
             Set<Long> recordedChunks=new HashSet<>();
             for(var snapshot:scene.chunkSnapshots.values())recordedChunks.add(ProjectData.chunkKey(snapshot.chunkX,snapshot.chunkZ));
-            for(var block:scene.blocks)recordedChunks.add(ProjectData.chunkKey((scene.originX+block.x)>>4,(scene.originZ+block.z)>>4));
+            recordedChunks.addAll(BlockList.of(scene.blocks).chunkKeys(scene.originX,scene.originZ));
             int changedLight=(int)ExportLightPolicy.invalidatedChunks(scene).stream().filter(recordedChunks::contains).count();
             if(changedLight>0){counts.put("legacy_relight",changedLight);details.put("legacy_relight",new Impact("unknown",net.worldbinder.util.Lang.stored("worldbinder.legacy.relight"),net.worldbinder.util.Lang.stored("worldbinder.legacy.relight_unverified"),0));}
         }
@@ -191,34 +191,51 @@ public final class ExportCompatibility {
         }
         for(var notice:scene.exportNotices){String key="scope:"+notice.key();counts.put(key,1);details.put(key,new Impact("scope",net.worldbinder.util.Lang.stored(notice.key(),notice.arguments().toArray()),net.worldbinder.util.Lang.stored("worldbinder.generated.inspect_report"),0));}
         Map<String,String> states = new HashMap<>();
-        for (BlockRecord block : scene.blocks) {
-            String changed = states.computeIfAbsent(block.state, raw -> state(scene, raw, version));
-            if(!id(changed).startsWith("minecraft:")){String key="custom:"+id(changed);counts.merge(key,1,Integer::sum);details.put(key,new Impact("custom",id(changed),net.worldbinder.util.Lang.stored("worldbinder.version.custom_content_unknown"),0));}
-            if(Boolean.FALSE.equals(TargetBlockRegistry.readable(changed,version))){String key="palette:"+block.state;counts.merge(key,1,Integer::sum);details.put(key,new Impact("palette",block.state,net.worldbinder.util.Lang.stored("worldbinder.legacy.palette_unknown"),0));}
-            String kind = !id(changed).equals(id(block.state)) ? "replacement" : "properties";
-            if (version < 2860 && (scene.originY + block.y < 0 || scene.originY + block.y > 255)) { changed = net.worldbinder.util.Lang.stored("worldbinder.version.outside_height"); kind = "height"; }
-            if (!Objects.equals(changed, block.state)) {
-                String key = kind + ":" + block.state + ":" + changed;
-                counts.merge(key, 1, Integer::sum); details.put(key, new Impact(kind, block.state, changed, 0));
-                if (block.blockEntityNbt != null && !BlockEntityDataConverter.compatible(id(block.state),id(changed),version)) {
-                    String data = "block entity:" + id(block.state);
-                    counts.merge(data, 1, Integer::sum); details.put(data, new Impact("data", id(block.state), net.worldbinder.util.Lang.stored("worldbinder.version.block_entity_removed"), 0));
+        Map<String,Boolean> readable = new HashMap<>();
+        for (var segment : BlockList.segments(scene.blocks)) {
+            // The policy depends on the state (and height for old targets), never on the single block.
+            int[] inside = segment.stateCounts(), outside = new int[inside.length];
+            if (version < 2860 && (scene.originY + segment.minY() < 0 || scene.originY + segment.maxY() > 255))
+                for (int i = 0; i < segment.size(); i++) { int y = scene.originY + segment.y(i); if (y < 0 || y > 255) { outside[segment.stateIndex(i)]++; inside[segment.stateIndex(i)]--; } }
+            for (int n = 0; n < inside.length; n++) {
+                String source = segment.paletteState(n);
+                String target = states.computeIfAbsent(source, raw -> state(scene, raw, version));
+                int total = inside[n] + outside[n];
+                if(!id(target).startsWith("minecraft:")){String key="custom:"+id(target);counts.merge(key,total,Integer::sum);details.put(key,new Impact("custom",id(target),net.worldbinder.util.Lang.stored("worldbinder.version.custom_content_unknown"),0));}
+                if(readable.computeIfAbsent(target, state -> !Boolean.FALSE.equals(TargetBlockRegistry.readable(state,version)))==false){String key="palette:"+source;counts.merge(key,total,Integer::sum);details.put(key,new Impact("palette",source,net.worldbinder.util.Lang.stored("worldbinder.legacy.palette_unknown"),0));}
+                if (inside[n] > 0 && !target.equals(source)) {
+                    String kind = !id(target).equals(id(source)) ? "replacement" : "properties", key = kind + ":" + source + ":" + target;
+                    counts.merge(key, inside[n], Integer::sum); details.put(key, new Impact(kind, source, target, 0));
                 }
+                if (outside[n] > 0) {
+                    String gone = net.worldbinder.util.Lang.stored("worldbinder.version.outside_height"), key = "height:" + source + ":" + gone;
+                    counts.merge(key, outside[n], Integer::sum); details.put(key, new Impact("height", source, gone, 0));
+                }
+            }
+            if (segment.hasNbt()) for (int i = 0; i < segment.size(); i++) {
+                String nbt = segment.nbt(i); if (nbt == null) continue;
+                String source = segment.state(i); int y = scene.originY + segment.y(i);
+                String target = version < 2860 && (y < 0 || y > 255) ? net.worldbinder.util.Lang.stored("worldbinder.version.outside_height") : states.get(source);
+                if (!target.equals(source) && !BlockEntityDataConverter.compatible(id(source), id(target), version)) {
+                    String data = "block entity:" + id(source);
+                    counts.merge(data, 1, Integer::sum); details.put(data, new Impact("data", id(source), net.worldbinder.util.Lang.stored("worldbinder.version.block_entity_removed"), 0));
+                }
+                for (String loss : BlockEntityDataConverter.losses(nbt, version)) {
+                    String key="nbt:"+loss;counts.merge(key,1,Integer::sum);details.put(key,new Impact("data",net.worldbinder.util.Lang.stored(loss),net.worldbinder.util.Lang.stored("worldbinder.version.block_entity_removed"),0));
+                }
+                if (version < 3837) itemImpacts(nbt, counts, details);
             }
         }
         int sourceVersion = TargetMinecraftVersion.resolve(scene.minecraftVersion).effectiveDataVersion();
-        for(BlockRecord block:scene.blocks)for(String loss:BlockEntityDataConverter.losses(block.blockEntityNbt,version)){
-            String key="nbt:"+loss;counts.merge(key,1,Integer::sum);details.put(key,new Impact("data",net.worldbinder.util.Lang.stored(loss),net.worldbinder.util.Lang.stored("worldbinder.version.block_entity_removed"),0));
-        }
         for(EntityRecord entity:scene.entities){
             if(!entity.type.startsWith("minecraft:")){String key="custom:"+entity.type;counts.merge(key,1,Integer::sum);details.put(key,new Impact("custom",entity.type,net.worldbinder.util.Lang.stored("worldbinder.version.custom_content_unknown"),0));}
             String changed=entityType(entity.type,version);if(changed.equals(entity.type))continue;
             String key="entity:"+entity.type+":"+changed;counts.merge(key,1,Integer::sum);details.put(key,new Impact("entity",entity.type,changed,0));
         }
         if(version<3837){
-            for(BlockRecord block:scene.blocks) itemImpacts(block.blockEntityNbt,counts,details);
             for(EntityRecord entity:scene.entities) itemImpacts(entity.fullNbt,counts,details);
             for(ContainerRecord container:scene.containers.values())for(String snbt:container.items)itemImpacts(snbt,counts,details);
+            for(TradeRecord trade:scene.trades.values())itemImpacts(trade.offers,counts,details);
             if(scene.exportSettings.includePlayer&&scene.player!=null){itemImpacts(scene.player.nbt,counts,details);if(scene.player.enderChest!=null)for(String snbt:scene.player.enderChest.items)itemImpacts(snbt,counts,details);}
         }
         for (var snapshot : scene.chunkSnapshots.values()) for (var section : snapshot.sections.values()) {

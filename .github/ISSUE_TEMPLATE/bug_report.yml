@@ -12,7 +12,7 @@ body:
     attributes:
       label: Versions
       description: Minecraft, WorldBinder, loader/version and Fabric API if applicable
-      placeholder: "Minecraft 26.3, WorldBinder 1.7.0, NeoForge 26.3.0.95 (or Fabric 0.19.5 + API 0.160.7+26.3)"
+      placeholder: "Minecraft 26.4.1, WorldBinder 1.9.0, NeoForge 26.4.1.4-beta (or Fabric 0.20.1 + API 0.170.0+26.4.1)"
     validations:
       required: true
   - type: dropdown

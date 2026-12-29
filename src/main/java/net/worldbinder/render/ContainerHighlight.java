@@ -48,6 +48,10 @@ public final class ContainerHighlight {
             return ender == null || ender.knownCount() == 0 ? State.UNOPENED : ender.complete() ? State.VERIFIED : State.PARTIAL;
         }
         if (!net.worldbinder.validation.ExportValidator.isContainer(type)) return null;
+        return state(scene, key, pairedKey);
+    }
+
+    private static State state(WorldScene scene, String key, String pairedKey) {
         ContainerRecord record = scene.containers.get(key);
         ContainerRecord paired = pairedKey == null ? null : scene.containers.get(pairedKey);
         int known = (record == null ? 0 : record.knownCount()) + (paired == null ? 0 : paired.knownCount());
@@ -98,9 +102,10 @@ public final class ContainerHighlight {
             String type = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString();
             if (scene.captureSettings != null && scene.captureSettings.excludes(entity)) continue;
             String key = ContainerRecord.entityKey(entity.getUUID().toString());
-            State state = state(scene, type, key, null);
+            int chest = entity instanceof net.minecraft.world.entity.animal.equine.AbstractChestedHorse horse && horse.hasChest() ? horse.getInventoryColumns() * 3 : 0;
+            State state = chest > 0 ? state(scene, key, null) : state(scene, type, key, null);
             if (state == null) continue;
-            if (draw(client, entity.getBoundingBox().inflate(0.05D), entity.blockPosition(), state, pulse, total(scene, type, key, null))) outlines++;
+            if (draw(client, entity.getBoundingBox().inflate(0.05D), entity.blockPosition(), state, pulse, chest > 0 ? total(scene, key, null, chest) : total(scene, type, key, null))) outlines++;
         }
     }
 
@@ -143,6 +148,10 @@ public final class ContainerHighlight {
             int known = ender == null ? 0 : ender.knownCount();
             return known == 0 ? Lang.string("worldbinder.containers.label.unopened") : known >= slots ? null : known + "/" + slots;
         }
+        return total(scene, key, pairedKey, slots);
+    }
+
+    private static String total(WorldScene scene, String key, String pairedKey, int slots) {
         ContainerRecord record = scene.containers.get(key);
         ContainerRecord paired = pairedKey == null ? null : scene.containers.get(pairedKey);
         int total = slots * (pairedKey == null ? 1 : 2);

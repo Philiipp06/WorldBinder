@@ -37,7 +37,7 @@ final class CaptureBlockStore {
 
     String resume(WorldScene scene, String archiveName) {
         clear();
-        for (BlockRecord block : scene.blocks) baseline.computeIfAbsent(net.worldbinder.scene.ProjectData.chunkKey(scene, block), k -> new ArrayList<>()).add(block);
+        baseline.putAll(net.worldbinder.scene.BlockList.of(scene.blocks).byChunk(scene.originX, scene.originZ));
         Path existing = resolveRecoveryCacheRoot(scene);
         if (existing != null && Files.isDirectory(existing)) {
             try {
@@ -55,12 +55,12 @@ final class CaptureBlockStore {
     }
 
     void stage(long chunkKey, BlockRecord record) {
-        stagedChunks.computeIfAbsent(chunkKey, ignored -> new ArrayList<>()).add(record);
+        stagedChunks.computeIfAbsent(chunkKey, ignored -> new net.worldbinder.scene.BlockList()).add(record);
     }
 
     boolean commit(long chunkKey, WorldScene scene, net.worldbinder.scene.ChunkSnapshot snapshot) {
         List<BlockRecord> staged = stagedChunks.remove(chunkKey);
-        if (staged == null) staged = new ArrayList<>();
+        if (staged == null) staged = new net.worldbinder.scene.BlockList();
         if (cachedPayloadChunks.contains(chunkKey)) {
             try {
                 List<BlockRecord> previous = hotChunks.containsKey(chunkKey) ? hotChunks.get(chunkKey) : cache.readChunk(chunkKey);
@@ -128,8 +128,9 @@ final class CaptureBlockStore {
 
     private void invalidateRemovedContainers(WorldScene scene, long key, List<BlockRecord> current, net.worldbinder.scene.ChunkSnapshot snapshot) {
         Map<String, String> present = new LinkedHashMap<>();
-        for (BlockRecord block : current) if (block.hasBlockEntity) present.put(net.worldbinder.scene.ContainerRecord.blockKey(
-                scene.originX+block.x, scene.originY+block.y, scene.originZ+block.z), net.worldbinder.export.common.ExportCompatibility.id(block.state));
+        for (var segment : net.worldbinder.scene.BlockList.segments(current)) for (int i = segment.nextBlockEntity(0); i >= 0; i = segment.nextBlockEntity(i + 1))
+            present.put(net.worldbinder.scene.ContainerRecord.blockKey(scene.originX+segment.x(i), scene.originY+segment.y(i), scene.originZ+segment.z(i)),
+                    net.worldbinder.export.common.ExportCompatibility.id(segment.state(i)));
         scene.containers.entrySet().removeIf(entry -> {
             if (!entry.getKey().startsWith("block:")) return false;
             String[] parts = entry.getKey().substring(6).split(",");
@@ -175,10 +176,6 @@ final class CaptureBlockStore {
 
     BlockRecordChunkCache cache() {
         return cache;
-    }
-
-    Map<Long, List<BlockRecord>> stagedChunks() {
-        return stagedChunks;
     }
 
     Map<Long, List<BlockRecord>> hotChunks() {

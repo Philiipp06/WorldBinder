@@ -7,7 +7,9 @@ public enum ChunkCaptureStatus {
     DONE,
     PARTIAL,
     FAILED,
-    RECOVERY;
+    RECOVERY,
+    /** Shown for a recorded chunk whose blocks changed afterwards; never stored as the status of a snapshot. */
+    STALE;
 
     public boolean isOpenWork() {
         return this == QUEUED || this == SCANNING || this == PARTIAL || this == RECOVERY;

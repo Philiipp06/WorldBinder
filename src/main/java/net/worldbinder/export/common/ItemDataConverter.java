@@ -93,10 +93,25 @@ public final class ItemDataConverter {
     }
 
     public static String textJson(Tag tag) {
-        if (tag instanceof StringTag string && (string.value().startsWith("{") || string.value().startsWith("[") || string.value().startsWith("\""))) {
-            try { return com.google.gson.JsonParser.parseString(string.value()).toString(); } catch (com.google.gson.JsonParseException ignored) {}
+        if (tag instanceof StringTag string) {
+            var json = legacyJson(string.value());
+            if (json != null) return json.toString();
         }
         return NbtOps.INSTANCE.convertTo(com.mojang.serialization.JsonOps.INSTANCE, tag).toString();
+    }
+    /** Older archives hold text as JSON strings. Ordinary text such as {@code [Shop]} must not be mistaken for it. */
+    private static com.google.gson.JsonElement legacyJson(String value) {
+        if (!value.startsWith("{") && !value.startsWith("[") && !value.startsWith("\"")) return null;
+        try (var reader = new com.google.gson.stream.JsonReader(new java.io.StringReader(value))) {
+            reader.setStrictness(com.google.gson.Strictness.STRICT);
+            var json = com.google.gson.JsonParser.parseReader(reader);
+            return reader.peek() == com.google.gson.stream.JsonToken.END_DOCUMENT && component(json) ? json : null;
+        } catch (java.io.IOException | com.google.gson.JsonParseException | IllegalStateException exception) { return null; }
+    }
+    private static boolean component(com.google.gson.JsonElement json) {
+        if (json.isJsonPrimitive()) return json.getAsJsonPrimitive().isString();
+        if (json.isJsonArray()) { for (var part : json.getAsJsonArray()) if (!component(part)) return false; return !json.getAsJsonArray().isEmpty(); }
+        return json.isJsonObject() && !json.getAsJsonObject().isEmpty();
     }
     private static void enchantments(CompoundTag components, CompoundTag target, String key, String destination) {
         if (!(components.get(key) instanceof CompoundTag values)) return;

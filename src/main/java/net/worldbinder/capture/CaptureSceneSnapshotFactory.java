@@ -8,37 +8,55 @@ import java.util.*;
 import java.util.function.LongPredicate;
 
 final class CaptureSceneSnapshotFactory {
+    /** Share of the preparation spent on reading chunks; the rest combines them with the earlier revision. */
+    private static final double READING = 0.6;
+
     private CaptureSceneSnapshotFactory() {}
 
     static WorldScene copyForStorage(WorldScene source, boolean completedOnly, BlockRecordChunkCache cache,
             Map<Long, List<BlockRecord>> staged, Map<Long, List<BlockRecord>> hot,
             Map<Long, Map<String, EntityRecord>> hotEntities, LongPredicate exportable) {
+        return copyForStorage(source, cache, hot, hotEntities, null);
+    }
+
+    static WorldScene copyForStorage(WorldScene source, BlockRecordChunkCache cache, Map<Long, List<BlockRecord>> hot,
+            Map<Long, Map<String, EntityRecord>> hotEntities, java.util.function.DoubleConsumer progress) {
         Map<Long, List<BlockRecord>> committed = new LinkedHashMap<>();
         if (cache != null) {
-            for (long key : cache.chunkKeys()) {
-                try { committed.put(key, cache.readChunk(key)); }
-                catch (java.io.IOException e) { throw new IllegalStateException(e.getMessage(), e); }
-            }
+            int total = Math.max(1, source.chunkSnapshots.size());
+            try { committed = cache.readAll(progress == null ? null : read -> progress.accept(Math.min(1, read / (double) total) * READING)); }
+            catch (java.io.IOException e) { throw new IllegalStateException(e.getMessage(), e); }
             cache.verifyHealthy();
         }
-        return copyFromCommitted(source,committed,hot,hotEntities);
+        return copyFromCommitted(source,committed,hot,hotEntities,progress);
     }
 
     static WorldScene copyFromCommitted(WorldScene source,Map<Long,List<BlockRecord>> cached,
             Map<Long,List<BlockRecord>> hot,Map<Long,Map<String,EntityRecord>> hotEntities) {
+        return copyFromCommitted(source,cached,hot,hotEntities,null);
+    }
+
+    private static WorldScene copyFromCommitted(WorldScene source,Map<Long,List<BlockRecord>> cached,
+            Map<Long,List<BlockRecord>> hot,Map<Long,Map<String,EntityRecord>> hotEntities,java.util.function.DoubleConsumer progress) {
         WorldScene copy = ProjectData.metadataCopy(source);
-        Map<Long, List<BlockRecord>> chunks = new LinkedHashMap<>();
-        for (BlockRecord block : source.blocks) if (block != null)
-            chunks.computeIfAbsent(ProjectData.chunkKey(source, block), k -> new ArrayList<>()).add(block);
+        Map<Long, List<BlockRecord>> chunks = new LinkedHashMap<>(BlockList.of(source.blocks).byChunk(source.originX, source.originZ));
         Map<Long,List<BlockRecord>> committed=new LinkedHashMap<>(cached);
         committed.putAll(hot);
+        record Merge(long key, List<BlockRecord> previous, List<BlockRecord> current, ChunkSnapshot snapshot) {}
+        List<Merge> merges = new ArrayList<>();
         for (var entry : committed.entrySet()) {
             long key = entry.getKey();
             ChunkSnapshot snapshot = source.chunkSnapshots.get(ChunkPos.getX(key) + "," + ChunkPos.getZ(key));
-            if (snapshot == null || !snapshot.isDone()) continue;
-            chunks.put(key, ProjectData.mergeChunk(source, chunks.getOrDefault(key, List.of()), entry.getValue(), snapshot));
+            if (snapshot != null && snapshot.isDone()) merges.add(new Merge(key, chunks.getOrDefault(key, List.of()), entry.getValue(), snapshot));
         }
-        copy.blocks = new ArrayList<>();
+        int[] merged = {0};
+        try {
+            net.worldbinder.util.BackgroundWork.ordered(merges, merge -> Map.entry(merge.key, ProjectData.mergeChunk(source, merge.previous, merge.current, merge.snapshot)), entry -> {
+                chunks.put(entry.getKey(), entry.getValue());
+                if (progress != null) progress.accept(READING + (1 - READING) * ++merged[0] / merges.size());
+            });
+        } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+        copy.blocks = new BlockList();
         chunks.values().forEach(copy.blocks::addAll);
         // Entities are updated by UUID, not appended repeatedly on every resume.
         Map<String, EntityRecord> entities = new LinkedHashMap<>();

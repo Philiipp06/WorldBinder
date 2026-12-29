@@ -26,6 +26,10 @@ public final class ContainerMerging {
             String item=takeNew?fresh.get(slot):knownOld?old.get(slot):null;
             if(item!=null)result.items.add(item);
         }
+        var data=new TreeMap<Integer,Integer>();
+        if(same&&previous.data!=null)data.putAll(previous.data);
+        if(received.data!=null)received.data.forEach((id,value)->{if(strategy==Strategy.OVERWRITE)data.put(id,value);else data.putIfAbsent(id,value);});
+        result.data=data.isEmpty()?null:data;
         return result;
     }
 

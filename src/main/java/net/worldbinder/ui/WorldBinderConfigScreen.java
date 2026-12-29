@@ -816,14 +816,15 @@ public final class WorldBinderConfigScreen extends WorldBinderConfigScreenView {
     }
 
     private void initSafetyCore(WorldBinderConfig config, int x, int y, int w) {
-        int labelW = labelWidth(w);
+        int labelW = Math.min(w - 40, Math.max(labelWidth(w), font.width(Lang.string("worldbinder.config.recovery_interval")) + 10));
         recoverySeconds = field(x + labelW, y + 26, Math.min(90, w - labelW), Integer.toString(config.recoveryAutosaveSeconds), NUMERIC_TEXT_MAX_LENGTH, "worldbinder.tooltip.config.recovery_interval"); addContentWidget(recoverySeconds);
         addToggleGrid(x, y + 76, w, 3,
                 toggleSpec("worldbinder.config.adaptive_throttle", "worldbinder.tooltip.config.adaptive", () -> config.adaptiveThrottle, v -> { config.adaptiveThrottle = v; config.adaptivePerformance = v; }),
                 toggleSpec("worldbinder.config.server_safety", "worldbinder.tooltip.config.safety", () -> config.serverSafetyMode, v -> config.serverSafetyMode = v),
                 toggleSpec("worldbinder.config.disconnect_autosave", "worldbinder.tooltip.config.disconnect", () -> config.autoSaveOnDisconnect, v -> config.autoSaveOnDisconnect = v),
                 toggleSpec("worldbinder.config.crash_recovery", "worldbinder.tooltip.config.recovery", () -> config.crashRecovery, v -> config.crashRecovery = v),
-                toggleSpec("worldbinder.config.delete_old_recovery", "worldbinder.tooltip.config.delete_old_recovery", () -> config.autoDeleteRecovery, v -> config.autoDeleteRecovery = v));
+                toggleSpec("worldbinder.config.delete_old_recovery", "worldbinder.tooltip.config.delete_old_recovery", () -> config.autoDeleteRecovery, v -> config.autoDeleteRecovery = v),
+                toggleSpec("worldbinder.config.auto_rescan", "worldbinder.tooltip.config.auto_rescan", () -> config.autoRescanStaleChunks, v -> config.autoRescanStaleChunks = v));
     }
 
     private void initSafetyExport(WorldBinderConfig config, int x, int y, int w) {
@@ -831,6 +832,8 @@ public final class WorldBinderConfigScreen extends WorldBinderConfigScreenView {
                 toggleSpec("worldbinder.config.maps", "worldbinder.tooltip.config.maps", () -> config.exportMaps, v -> config.exportMaps = v),
                 toggleSpec("worldbinder.config.stats", "worldbinder.tooltip.config.stats", () -> config.exportStats, v -> config.exportStats = v),
                 toggleSpec("worldbinder.config.advancements", "worldbinder.tooltip.config.advancements", () -> config.exportAdvancements, v -> config.exportAdvancements = v),
+                toggleSpec("worldbinder.config.scoreboard", "worldbinder.tooltip.config.scoreboard", () -> config.captureScoreboard, v -> config.captureScoreboard = v),
+                toggleSpec("worldbinder.config.world_border", "worldbinder.tooltip.config.world_border", () -> config.captureWorldBorder, v -> config.captureWorldBorder = v),
                 toggleSpec("worldbinder.config.zip", "worldbinder.tooltip.config.zip", () -> config.zipWorldExport, v -> config.zipWorldExport = v),
                 toggleSpec("worldbinder.config.incremental", "worldbinder.tooltip.config.incremental", () -> config.incrementalWorldExport, v -> config.incrementalWorldExport = v),
                 toggleSpec("worldbinder.config.queue_diagnostics", "worldbinder.tooltip.config.queue_diagnostics", () -> config.queueDebugDiagnostics, v -> config.queueDebugDiagnostics = v));
@@ -1385,11 +1388,15 @@ public final class WorldBinderConfigScreen extends WorldBinderConfigScreenView {
                 c.autoSaveOnDisconnect = defaults.autoSaveOnDisconnect;
                 c.crashRecovery = defaults.crashRecovery;
                 c.autoDeleteRecovery = defaults.autoDeleteRecovery;
+                c.autoRescanStaleChunks = defaults.autoRescanStaleChunks;
                 c.exportMaps = defaults.exportMaps;
                 c.exportStats = defaults.exportStats;
+                c.captureScoreboard = defaults.captureScoreboard;
+                c.captureWorldBorder = defaults.captureWorldBorder;
                 c.exportAdvancements = defaults.exportAdvancements;
                 c.zipWorldExport = defaults.zipWorldExport;
                 c.incrementalWorldExport = defaults.incrementalWorldExport;
+                c.keepRevisions = defaults.keepRevisions;
                 c.queueDebugDiagnostics = defaults.queueDebugDiagnostics;
                 c.resourcePackFallbackMode = defaults.resourcePackFallbackMode;
                 c.showResourcePackFallbackWarning = defaults.showResourcePackFallbackWarning;
@@ -1620,9 +1627,9 @@ public final class WorldBinderConfigScreen extends WorldBinderConfigScreenView {
         if (tab == Tab.DISPLAY) return displayHeight(w);
         if (tab == Tab.CAPTURE) return captureHeight(w);
         if (tab == Tab.SAFETY && safetyPage == SafetyPage.GAMERULES) return gameRulesHeight(w);
-        if (tab == Tab.SAFETY && safetyPage == SafetyPage.CORE) return 180;
+        if (tab == Tab.SAFETY && safetyPage == SafetyPage.CORE) return 120 + 30 * (w < 300 ? 6 : w < 430 ? 3 : 2);
         if (tab == Tab.SAFETY && safetyPage == SafetyPage.RESOURCE_PACK) return 198;
-        if (tab == Tab.SAFETY) return 144;
+        if (tab == Tab.SAFETY) return 144 + 30 * Math.max(0, (w < 300 ? 8 : w < 430 ? 4 : 3) - 2);
         return 320;
     }
 

@@ -30,7 +30,7 @@ public final class DimensionExportView {
             view.filtersApplied=original.filtersApplied;view.filterCounts=original.filterCounts;view.exportRelightChunks.addAll(original.exportRelightChunks);
             view.targetMinecraftVersion=source.targetMinecraftVersion;view.exportSettings=source.exportSettings;
             if(original==source){
-                root.blocks=view.blocks;root.entities=view.entities;root.containers=view.containers;root.maps=view.maps;root.mapIds=view.mapIds;root.player=view.player;
+                root.blocks=view.blocks;root.entities=view.entities;root.containers=view.containers;root.trades=view.trades;root.maps=view.maps;root.mapIds=view.mapIds;root.player=view.player;
             }else root.dimensions.put(ProjectDimensions.canonical(original.dimension),view);
         }
         var global=new LinkedHashMap<Integer,CapturedMap>();var globalIds=new TreeSet<Integer>();
@@ -47,9 +47,14 @@ public final class DimensionExportView {
         var copy=ProjectDimensions.dimensionOnly(source);
         copy.mapIds=new ArrayList<>(source.mapIds.stream().map(id->ids.getOrDefault(id,id)).toList());copy.maps=new LinkedHashMap<>();
         source.maps.forEach((id,map)->{var changed=clone(map,CapturedMap.class);changed.id=ids.getOrDefault(id,id);copy.maps.put(changed.id,changed);});
-        copy.blocks=new ArrayList<>();for(var block:source.blocks){if(block.blockEntityNbt==null){copy.blocks.add(block);continue;}var b=clone(block,BlockRecord.class);b.blockEntityNbt=nbt(b.blockEntityNbt,ids);copy.blocks.add(b);}
+        var blocks=new BlockList();for(var segment:BlockList.segments(source.blocks)){
+            if(!segment.hasNbt()){blocks.addSegment(segment);continue;}
+            for(int i=0;i<segment.size();i++)blocks.add(segment.x(i),segment.y(i),segment.z(i),segment.state(i),segment.hasBlockEntity(i),segment.nbt(i)==null?null:nbt(segment.nbt(i),ids));
+        }
+        copy.blocks=blocks;
         copy.entities=new ArrayList<>();for(var entity:source.entities){if(entity.fullNbt==null){copy.entities.add(entity);continue;}var e=clone(entity,EntityRecord.class);e.fullNbt=nbt(e.fullNbt,ids);copy.entities.add(e);}
         copy.containers=new LinkedHashMap<>();source.containers.forEach((key,c)->{var changed=clone(c,ContainerRecord.class);changed.items=changed.items.stream().map(s->nbt(s,ids)).toList();copy.containers.put(key,changed);});
+        copy.trades=new LinkedHashMap<>();source.trades.forEach((key,t)->{var changed=clone(t,TradeRecord.class);changed.offers=nbt(changed.offers,ids);copy.trades.put(key,changed);});
         if(source.player!=null){copy.player=clone(source.player,CapturedPlayer.class);copy.player.nbt=nbt(copy.player.nbt,ids);if(copy.player.enderChest!=null)copy.player.enderChest.items=copy.player.enderChest.items.stream().map(s->nbt(s,ids)).toList();}
         return copy;
     }

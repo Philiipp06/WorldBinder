@@ -279,7 +279,9 @@ abstract class CaptureChunkPipeline extends CaptureBlockScanner {
             int chunkX = unpackChunkX(key);
             int chunkZ = unpackChunkZ(key);
             if (isClientChunkLoaded(client, chunkX, chunkZ)) {
-                captureLoadedChunkHot(client, chunkX, chunkZ, key, "finish-sync", false);
+                ChunkSnapshot recorded = liveChunkSnapshots.get(key);
+                boolean refresh = WorldBinder.config().autoRescanStaleChunks && recorded != null && recorded.isStale();
+                captureLoadedChunkHot(client, chunkX, chunkZ, key, "finish-sync", refresh);
             }
         }
     }

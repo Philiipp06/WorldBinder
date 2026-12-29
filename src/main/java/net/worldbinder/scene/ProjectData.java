@@ -30,42 +30,89 @@ public final class ProjectData {
     /** Replace only a successfully captured vertical range; absence inside that range represents air. */
     public static List<BlockRecord> mergeChunk(WorldScene scene, List<BlockRecord> previous,
                                                List<BlockRecord> current, ChunkSnapshot snapshot) {
-        Map<String, BlockRecord> result = new LinkedHashMap<>();
-        for (BlockRecord block : previous) {
-            int y = scene.originY + block.y;
-            boolean replaced = snapshot.captureBox != null ? net.worldbinder.selection.CaptureBounds.from(snapshot.captureBox).contains(scene.originX+block.x,y,scene.originZ+block.z)
-                    : snapshot.captureMinY != Integer.MIN_VALUE && y >= snapshot.captureMinY && y <= snapshot.captureMaxY;
-            if (snapshot.captureBox == null && snapshot.replacementRanges != null) for (int[] range : snapshot.replacementRanges)
-                if (range.length == 2 && y >= range[0] && y <= range[1]) replaced = true;
-            if (!replaced)
-                result.put(position(block), block);
-        }
-        Map<String, BlockRecord> old = new HashMap<>();
-        for (BlockRecord block : previous) old.put(position(block), block);
-        for (BlockRecord block : current) {
-            BlockRecord before = old.get(position(block));
-            // Unavailable block entity payload must never erase an older payload for the same block.
-            if (before != null && sameBlockType(block, before) && block.hasBlockEntity
-                    && (block.blockEntityNbt == null || block.blockEntityNbt.isBlank())) {
-                block = WorldBinder.GSON.fromJson(WorldBinder.GSON.toJson(block), BlockRecord.class);
-                block.blockEntityNbt = before.blockEntityNbt;
+        BlockList incoming = unique(BlockList.of(current));
+        if (previous.isEmpty()) return incoming;
+        int[][] ranges = snapshot.replacementRanges == null ? new int[0][] : snapshot.replacementRanges.stream().filter(r -> r.length == 2).toArray(int[][]::new);
+        var box = snapshot.captureBox == null ? null : net.worldbinder.selection.CaptureBounds.from(snapshot.captureBox);
+        var taken = new Positions(incoming);
+        BlockList result = new BlockList();
+        // Only earlier blocks with their own data can add something to a newly received block.
+        Map<Long, BlockRecord> oldData = new HashMap<>();
+        for (var segment : BlockList.segments(previous)) {
+            if (segment.hasNbt()) for (int i = segment.nextBlockEntity(0); i >= 0; i = segment.nextBlockEntity(i + 1))
+                if (segment.nbt(i) != null) oldData.put(position(segment.x(i), segment.y(i), segment.z(i)), segment.record(i));
+            if (box == null && replaced(ranges, snapshot, scene.originY + segment.minY(), scene.originY + segment.maxY())) continue;
+            for (int i = 0; i < segment.size(); i++) {
+                int x = segment.x(i), y = segment.y(i), z = segment.z(i), absoluteY = scene.originY + y;
+                boolean replaced = box != null ? box.contains(scene.originX + x, absoluteY, scene.originZ + z) : replaced(ranges, snapshot, absoluteY, absoluteY);
+                if (!replaced && !taken.contains(x, y, z)) result.copy(segment, i);
             }
-            if (before != null && sameBlockType(block, before) && block.blockEntityNbt != null && before.blockEntityNbt != null) {
-                try {
-                    var prior = net.minecraft.nbt.TagParser.parseCompoundFully(before.blockEntityNbt).copy();
-                    var currentNbt = net.minecraft.nbt.TagParser.parseCompoundFully(block.blockEntityNbt).copy();
-                    // Client block entity defaults are not an authoritative menu inventory update.
-                    if (prior.get("Items") != null) currentNbt.put("Items", prior.get("Items").copy());
-                    block = WorldBinder.GSON.fromJson(WorldBinder.GSON.toJson(block), BlockRecord.class);
-                    block.blockEntityNbt = prior.merge(currentNbt).toString();
-                } catch (com.mojang.brigadier.exceptions.CommandSyntaxException exception) { throw new net.worldbinder.validation.FindingException(net.worldbinder.validation.Finding.of("worldbinder.error.invalid_archived_block_entity"), exception); }
-            }
-            result.put(position(block), block);
         }
-        return new ArrayList<>(result.values());
+        for (var segment : incoming.segments()) {
+            if (!segment.hasBlockEntities() && !segment.hasNbt() || oldData.isEmpty()) { result.addSegment(segment); continue; }
+            for (int i = 0; i < segment.size(); i++) {
+                BlockRecord before = segment.hasBlockEntity(i) || segment.nbt(i) != null ? oldData.get(position(segment.x(i), segment.y(i), segment.z(i))) : null;
+                if (before == null) result.copy(segment, i); else result.add(mergeBlockEntity(segment.record(i), before));
+            }
+        }
+        return result;
     }
 
-    public static String position(BlockRecord block) { return block.x + "," + block.y + "," + block.z; }
+    /** True when one captured range covers {@code minY..maxY} completely. */
+    private static boolean replaced(int[][] ranges, ChunkSnapshot snapshot, int minY, int maxY) {
+        if (snapshot.captureMinY != Integer.MIN_VALUE && minY >= snapshot.captureMinY && maxY <= snapshot.captureMaxY) return true;
+        for (int[] range : ranges) if (minY >= range[0] && maxY <= range[1]) return true;
+        return false;
+    }
+
+    private static BlockRecord mergeBlockEntity(BlockRecord block, BlockRecord before) {
+        if (!sameBlockType(block, before) || before.blockEntityNbt.isBlank()) return block;
+        // Unavailable block entity payload must never erase an older payload for the same block.
+        if (block.hasBlockEntity && (block.blockEntityNbt == null || block.blockEntityNbt.isBlank())) block.blockEntityNbt = before.blockEntityNbt;
+        if (block.blockEntityNbt == null) return block;
+        try {
+            var prior = net.minecraft.nbt.TagParser.parseCompoundFully(before.blockEntityNbt).copy();
+            var currentNbt = net.minecraft.nbt.TagParser.parseCompoundFully(block.blockEntityNbt).copy();
+            // Client block entity defaults are not an authoritative menu inventory update.
+            if (prior.get("Items") != null) currentNbt.put("Items", prior.get("Items").copy());
+            block.blockEntityNbt = prior.merge(currentNbt).toString();
+            return block;
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException exception) { throw new net.worldbinder.validation.FindingException(net.worldbinder.validation.Finding.of("worldbinder.error.invalid_archived_block_entity"), exception); }
+    }
+
+    /** The last record wins when a position was staged twice. */
+    private static BlockList unique(BlockList blocks) {
+        var seen = new Positions();
+        int duplicates = 0;
+        for (var segment : blocks.segments()) for (int i = 0; i < segment.size(); i++) if (!seen.add(segment.x(i), segment.y(i), segment.z(i))) duplicates++;
+        if (duplicates == 0) return blocks;
+        Map<Long, BlockRecord> result = new LinkedHashMap<>();
+        for (BlockRecord block : blocks) result.put(position(block.x, block.y, block.z), block);
+        return new BlockList(result.values());
+    }
+
+    /** Set of block positions, stored as bits per 16×16×16 cell. */
+    private static final class Positions {
+        private final Map<Long, long[]> cells = new HashMap<>();
+        private long lastKey; private long[] last;
+        private Positions() {}
+        private Positions(BlockList blocks) { for (var segment : blocks.segments()) for (int i = 0; i < segment.size(); i++) add(segment.x(i), segment.y(i), segment.z(i)); }
+        private boolean add(int x, int y, int z) {
+            long key = position(x >> 4, y >> 4, z >> 4);
+            if (last == null || key != lastKey) { last = cells.computeIfAbsent(key, k -> new long[64]); lastKey = key; }
+            int bit = (y & 15) << 8 | (z & 15) << 4 | x & 15; long mask = 1L << bit;
+            if ((last[bit >> 6] & mask) != 0) return false;
+            last[bit >> 6] |= mask; return true;
+        }
+        private boolean contains(int x, int y, int z) {
+            long[] cell = cells.get(position(x >> 4, y >> 4, z >> 4));
+            int bit = (y & 15) << 8 | (z & 15) << 4 | x & 15;
+            return cell != null && (cell[bit >> 6] & 1L << bit) != 0;
+        }
+    }
+
+    /** 26 bits x and z, 12 bits y, like the game's own packed positions. */
+    private static long position(int x, int y, int z) { return (x & 0x3ffffffL) << 38 | (z & 0x3ffffffL) << 12 | y & 0xfffL; }
 
     private static boolean sameBlockType(BlockRecord a, BlockRecord b) {
         return net.worldbinder.export.common.ExportCompatibility.id(a.state).equals(net.worldbinder.export.common.ExportCompatibility.id(b.state));
@@ -73,9 +120,10 @@ public final class ProjectData {
 
     public static void discoverMapIds(WorldScene scene) {
         if(scene.dimensions!=null)scene.dimensions.values().forEach(ProjectData::discoverMapIds);
-        for (BlockRecord block : scene.blocks) observeMaps(scene, block.blockEntityNbt);
+        for (var segment : BlockList.segments(scene.blocks)) for (int i = segment.nextBlockEntity(0); i >= 0; i = segment.nextBlockEntity(i + 1)) observeMaps(scene, segment.nbt(i));
         for (EntityRecord entity : scene.entities) observeMaps(scene, entity.fullNbt);
         for (ContainerRecord container : scene.containers.values()) for (String item : container.items) observeMaps(scene, item);
+        for (TradeRecord trade : scene.trades.values()) observeMaps(scene, trade.offers);
         if (scene.player != null) { observeMaps(scene, scene.player.nbt); if (scene.player.enderChest != null)
             for (String item : scene.player.enderChest.items) observeMaps(scene, item); }
     }
@@ -99,7 +147,7 @@ public final class ProjectData {
 
     public static void normalize(WorldScene scene, boolean legacy) {
         if (scene == null) throw new net.worldbinder.validation.FindingException(net.worldbinder.validation.Finding.of("worldbinder.error.archive_contains_no_world"));
-        if (scene.formatVersion > 4) throw new net.worldbinder.validation.FindingException(net.worldbinder.validation.Finding.of("worldbinder.error.archive_requires_a_newer_worldbinder_version"));
+        if (scene.formatVersion > WorldScene.FORMAT) throw new net.worldbinder.validation.FindingException(net.worldbinder.validation.Finding.of("worldbinder.error.archive_requires_a_newer_worldbinder_version"));
         if (scene.storageNotes == null) scene.storageNotes = new ArrayList<>();
         if (legacy) {
             scene.worldIdentity = null;
@@ -113,6 +161,9 @@ public final class ProjectData {
         if (scene.exportSettings.replacements == null) scene.exportSettings.replacements = new LinkedHashMap<>();
         if (scene.exportSettings.seed == null) scene.exportSettings.seed = "";
         if (scene.containers == null) scene.containers = new LinkedHashMap<>();
+        if (scene.trades == null) scene.trades = new LinkedHashMap<>();
+        scene.trades.values().removeIf(trade -> trade == null || trade.type == null || trade.offers == null);
+        if (scene.worldBorder != null && !scene.worldBorder.valid()) scene.worldBorder = null;
         if (scene.seenPlayers == null) scene.seenPlayers = new LinkedHashMap<>();
         if(scene.captureSettings==null)scene.captureSettings=new CaptureSettings();
         scene.captureSettings.normalize();
@@ -124,7 +175,7 @@ public final class ProjectData {
         if (scene.maps == null) scene.maps = new LinkedHashMap<>();
         if (scene.pendingChunks == null) scene.pendingChunks = new LinkedHashMap<>();
         if (scene.chunkSnapshots == null) scene.chunkSnapshots = new LinkedHashMap<>();
-        if (scene.blocks == null) scene.blocks = new ArrayList<>();
+        scene.blocks = BlockList.of(scene.blocks);
         if (scene.entities == null) scene.entities = new ArrayList<>();
         if (scene.mapIds == null) scene.mapIds = new ArrayList<>();
         for (CapturedMap map : scene.maps.values()) {
@@ -135,6 +186,6 @@ public final class ProjectData {
             if (snapshot.sections == null) snapshot.sections = new LinkedHashMap<>();
             if (legacy) { snapshot.hasBiomeData = false; snapshot.lightEstimated = true; }
         }
-        scene.formatVersion = 4;
+        scene.formatVersion = WorldScene.FORMAT;
     }
 }

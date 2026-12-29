@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.9.0
+
+**Faster exports, more data and revision comparison.**
+
+Changes below are relative to **WorldBinder 1.8.1**.
+
+**Back up your projects before updating.** Projects saved with 1.9.0 use a more compact format that older WorldBinder versions cannot open. Existing projects and archives stay readable, and exported Minecraft worlds are not affected.
+
+## Added
+
+- **Compare revisions:** see what was built, torn down, replaced or adjusted between two saves of a project, with block types, places, entities, a small map and a text report. Growing plants, doors, redstone and flowing water do not count.
+- **Disk space:** every revision shows its size. A limit keeps only the newest exported worlds per project and Minecraft version; the default keeps all. Worlds you opened or changed, recovery files and archive copies are never cleaned up automatically.
+- **Villager and trader offers**, recorded when you open the trading menu. Recorded villagers keep their profession.
+- **More contents:** chests of donkeys, mules and llamas, furnace and brewing progress, crafter slots and lectern books.
+- **World border, scoreboards and teams.** Both can be switched off under Safety → Export. Scoreboards contain player names.
+- **Outdated chunks:** chunks that change after their recording are marked on the map, radar and chunk frames and named in the export review. An optional setting records them again automatically.
+- `scripts/qa/check-versions.sh` links the packaged jars against every supported release and runs the regression suite on older game classes. GitHub Actions builds and checks both loaders.
+
+## Improved and fixed
+
+- **Much faster exports:** in the 100-chunk benchmark a save takes about 2 instead of 16 seconds, and under a second when one chunk changed. Archives are about 80 times smaller there and saving needs far less memory.
+- **Remaining time** is based on the amount of work and the measured speed instead of fixed percentages.
+- **Place Latest** shows area, duration and target world first, fills only air by default and can be stopped. On servers it sends at most ten commands per tick. Afterwards it compares the blocks in the received chunks with the project and says if the server rejected the commands.
+- **Settings** are written safely and keep a backup. A damaged file no longer costs you your waypoints and network profiles.
+- Plain texts such as `[Shop]` on signs and items were damaged in exports for versions before 1.21.5.
+- Saddles and animal armor were missing in exports for versions before 1.21.5.
+
+## Compatibility
+
+- **Fabric:** Minecraft 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4, 26.4.1; Java 25, Fabric Loader 0.19.5+ and matching Fabric API.
+- **NeoForge:** 26.3.0.95 or newer on Minecraft 26.3, 26.4.0.5-beta or newer on 26.4, 26.4.1.4-beta or newer on 26.4.1; Java 25.
+- See [1.9.0 verification](docs/1.9.0-validation.md) for the tested versions, measurements, release-jar hashes and known limits.
+
 ## 1.8.1
 
 **Minecraft 26.4.1 and current NeoForge builds.**

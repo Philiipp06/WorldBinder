@@ -1,7 +1,7 @@
 package net.worldbinder.render;
 
 public final class WorldBinderWorldOverlay {
-    public enum State { SECURED, PROCESSING, FAILED }
+    public enum State { SECURED, PROCESSING, FAILED, STALE }
     public record Frame(int chunkX,int chunkZ,int minY,int maxY,State state,boolean previousSecured) {}
     private static boolean registered;
     private static java.util.List<Frame> remembered=java.util.List.of();
@@ -17,7 +17,7 @@ public final class WorldBinderWorldOverlay {
     public static State state(net.worldbinder.scene.ChunkSnapshot current,net.worldbinder.scene.ChunkSnapshot committed,boolean queued,boolean failed){
         if(failed||current!=null&&current.exportError)return State.FAILED;
         if(queued||current!=null&&!current.isDone())return State.PROCESSING;
-        return committed!=null&&committed.isDone()?State.SECURED:null;
+        return committed!=null&&committed.isDone()?committed.isStale()?State.STALE:State.SECURED:null;
     }
     public static java.util.List<Frame> frames(net.worldbinder.capture.SceneCaptureService capture,int cx,int cz,int radius){
         var result=new java.util.ArrayList<Frame>();var scene=capture.exportPreview();if(scene==null)return result;
@@ -47,7 +47,7 @@ public final class WorldBinderWorldOverlay {
         if(capture!=null&&capture.isCapturing())remembered=capture.projectMatchesCurrentWorld()?frames(capture,cx,cz,radius):java.util.List.of();
         for(var frame:remembered){
             if(Math.abs(frame.chunkX()-cx)>radius||Math.abs(frame.chunkZ()-cz)>radius)continue;
-            int color=switch(frame.state()){case SECURED->0xFF39D879;case PROCESSING->0xFFEF5350;case FAILED->0xFFFFD54F;};
+            int color=switch(frame.state()){case SECURED->0xFF39D879;case PROCESSING->0xFFEF5350;case FAILED->0xFFFFD54F;case STALE->0xFFC79BFF;};
             double x=frame.chunkX()*16.0,z=frame.chunkZ()*16.0;
             var box=new net.minecraft.world.phys.AABB(x+.03,frame.minY()+.03,z+.03,x+15.97,frame.maxY()+.97,z+15.97);
             net.minecraft.gizmos.Gizmos.cuboid(box,net.minecraft.gizmos.GizmoStyle.stroke(color,2));
